@@ -47,9 +47,7 @@ async def lifespan(app: FastAPI):
     
     app.state.http_client = httpx.AsyncClient(
         timeout=timeout, 
-        limits=limits,
-        # HTTP/2 ativado pode melhorar o multiplexing se o roteador HF suportar
-        http2=True 
+        limits=limits
     )
     logger.info("HTTPX AsyncClient pool inicializado com sucesso.")
     yield
@@ -411,5 +409,6 @@ if __name__ == "__main__":
     import uvicorn
     # Log_level 'info' é essencial em produção para monitorar o connection pool
     uvicorn.run(app, host="0.0.0.0", port=7860, log_level="info")
+
 
 
