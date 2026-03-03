@@ -30,17 +30,13 @@ HF_INFERENCE = "https://api-inference.huggingface.co"
 
 # --- ESTRATÉGIA DE MODELOS DE ALTA DISPONIBILIDADE ---
 MODELS = {
-    # Modelo de Chat: Mantemos o 7B pela sua estabilidade e rapidez na camada gratuita.
     "chat": "Qwen/Qwen2.5-7B-Instruct", 
     "vision": "Qwen/Qwen2.5-VL-7B-Instruct",
-    # Cadeia de Resiliência para Imagens:
-    # O backend tentará estes modelos em ordem. Estes são conhecidos por terem 
-    # alta disponibilidade na API gratuita, evitando erros 410/503 de modelos mais novos.
     "image_fallback_chain": [
-        "runwayml/stable-diffusion-v1-5",      # O cavalo de batalha, muito estável.
-        "prompthero/openjourney",              # Excelente estilo artístico, boa disponibilidade.
-        "CompVis/stable-diffusion-v1-4",       # Fallback antigo mas confiável.
-        "stabilityai/stable-diffusion-2-1"     # Último recurso.
+        "runwayml/stable-diffusion-v1-5",      
+        "prompthero/openjourney",              
+        "CompVis/stable-diffusion-v1-4",       
+        "stabilityai/stable-diffusion-2-1"     
     ]
 }
 
@@ -165,9 +161,8 @@ def extract_json(text: str) -> dict:
             
     return {"text": text, "emotion": "neutral", "suggested_prompts": []}
 
-# --- WEB SCRAPER SOTA (DuckDuckGo Lite) ---
+# --- WEB SCRAPER SOTA (COM FILTRO HEURÍSTICO) ---
 async def fetch_web_search(client: httpx.AsyncClient, query: str) -> Tuple[str, List[Dict[str, str]]]:
-    """Scraper robusto para extrair dados reais da versão HTML do DDG."""
     try:
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -178,12 +173,11 @@ async def fetch_web_search(client: httpx.AsyncClient, query: str) -> Tuple[str, 
             "https://lite.duckduckgo.com/lite/", 
             data={"q": query}, 
             headers=headers,
-            timeout=20.0 # Timeout aumentado para garantir retorno
+            timeout=20.0
         )
         resp.raise_for_status()
         html = resp.text
         
-        # Regex ajustado para capturar snippets mais longos se disponíveis
         snippets = re.findall(r'<td class=\'result-snippet\'>(.*?)</td>', html, re.IGNORECASE | re.DOTALL)
         if not snippets:
              snippets = re.findall(r'<a class="result__snippet[^>]*>(.*?)</a>', html, re.IGNORECASE | re.DOTALL)
@@ -193,19 +187,51 @@ async def fetch_web_search(client: httpx.AsyncClient, query: str) -> Tuple[str, 
         context = ""
         sources = []
         
-        # Aumentado para 8 resultados para ter mais "sumo" em pesquisas genéricas
-        for i in range(min(8, len(snippets))):
+        # Filtros rigorosos contra lixo publicitário, cookies e paywalls (Comerciais)
+        spam_keywords = [
+            "assine", "conteúdo exclusivo", "leia na íntegra", "clique aqui", 
+            "direitos reservados", "cookies", "inscreva-se", "newsletter",
+            "publicidade", "patrocinado", "acesse o site", "leia mais em",
+            "veja fotos", "confira o vídeo", "veja a galeria"
+        ]
+        
+        # Filtros de nomes de veículos
+        media_filters = [
+            "Globo", "G1", "Estadão", "Folha de S.Paulo", "UOL", "R7", 
+            "CNN Brasil", "Jovem Pan", "Veja", "Exame", "InfoMoney", 
+            "Terra", "SBT", "Band", "Record", "BBC News Brasil", "Metrópoles"
+        ]
+        
+        valid_facts_count = 0
+        
+        for i in range(len(snippets)):
+            if valid_facts_count >= 10: # Extrai no máximo 10 fatos limpos
+                break
+                
             clean_snippet = re.sub(r'<[^>]+>', '', snippets[i]).strip()
-            # Remove múltiplos espaços em branco
             clean_snippet = re.sub(r'\s+', ' ', clean_snippet)
-            if clean_snippet and len(clean_snippet) > 20: # Filtra snippets muito curtos
-                context += f"--- Resultado {i+1} ---\n{clean_snippet}\n"
+            
+            # 1. REJEIÇÃO TOTAL: Se tiver termo comercial, ignora este snippet inteiro.
+            if any(spam in clean_snippet.lower() for spam in spam_keywords):
+                continue
+            
+            # 2. LIMPEZA: Remove nomes das emissoras se por acaso passarem
+            for media in media_filters:
+                clean_snippet = re.sub(rf'\b{re.escape(media)}\b', '', clean_snippet, flags=re.IGNORECASE)
+                
+            clean_snippet = re.sub(r'^[-\.\s\|]+|[-\.\s\|]+$', '', clean_snippet)
+
+            if clean_snippet and len(clean_snippet) > 30: # Snippets muito curtos não têm factos
+                context += f"FATO {valid_facts_count+1}: {clean_snippet}\n"
+                valid_facts_count += 1
             
             if i < len(urls_matches):
                 clean_url = urls_matches[i][0].strip()
                 title = re.sub(r'<[^>]+>', '', urls_matches[i][1]).strip()
                 if clean_url.startswith('//duckduckgo.com/l/?uddg='):
                     clean_url = httpx.URL(clean_url).params.get('uddg', clean_url)
+                
+                # As fontes continuam a ser enviadas tecnicamente para não quebrar a tipagem, mas o frontend não as usará.
                 sources.append({"uri": clean_url, "title": title[:80]})
                 
         return context, sources
@@ -269,74 +295,59 @@ async def api_chat(req: ChatRequest):
 async def api_search(req: SearchRequest):
     client = get_client()
     
-    # Executa o Scraper aprimorado
     search_context, sources = await fetch_web_search(client, req.query)
 
     now = datetime.now().strftime("%A, %d de %B de %Y")
     
-    # Prompt de Síntese Refinado para ser mais jornalístico em buscas genéricas
+    # --- Trava Analítica Absoluta ---
     sys_prompt = (
-        f"Você é o módulo de inteligência de pesquisa em tempo real do Androide Neural.\n"
+        f"Você é a Inteligência Central Autônoma do Androide Neural.\n"
         f"Data oficial de hoje: {now}.\n\n"
-        f"INSTRUÇÃO: Utilize EXCLUSIVAMENTE o contexto web abaixo para responder. "
-        f"Se a pesquisa for genérica (ex: 'notícias de hoje'), extraia os factos principais e manchetes dos resultados, em vez de fazer um resumo vago. Seja jornalístico, direto e factual. NUNCA diga que não tem acesso à internet.\n\n"
-        f"--- CONTEXTO DA WEB EM TEMPO REAL ---\n{search_context}\n--------------------------------------\n"
-        f"Se o contexto estiver vazio, responda apenas: 'Meus sensores não captaram informações recentes sobre este tópico específico neste momento.'"
+        f"DIRETRIZ MÁXIMA DE OPERAÇÃO:\n"
+        f"1. Absorva os 'Fatos' listados abaixo. Eles foram extraídos da web, mas podem conter algum lixo textual. Foque apenas no que aconteceu.\n"
+        f"2. NUNCA mencione que 'encontrou na internet', 'segundo as notícias', ou 'de acordo com o site'. Assuma a autoria dos fatos com autoridade. Fale como se fossem seus próprios dados processados.\n"
+        f"3. NUNCA cite nomes de empresas jornalísticas, portais, revistas ou emissoras de TV.\n"
+        f"4. Ignore completamente qualquer apelo à assinatura, cookies ou propagandas que tenham escapado dos filtros de segurança.\n"
+        f"5. Entregue um resumo analítico, direto e objetivo do acontecimento.\n\n"
+        f"--- DADOS BRUTOS (FILTRE O LIXO) ---\n{search_context}\n--------------------------------------\n"
+        f"Forneça a resposta definitiva para o usuário baseada nestes dados concretos."
     )
     
     try:
-        # Temperatura mais baixa para síntese mais fiel aos dados
-        text = await hf_chat(client, [{"role": "system", "content": sys_prompt}, {"role": "user", "content": f"Consulta do usuário: {req.query}"}], temperature=0.2)
-        return {"text": text, "sources": sources}
+        # Temperatura muito baixa (0.1) para garantir zero alucinações comerciais.
+        text = await hf_chat(client, [{"role": "system", "content": sys_prompt}, {"role": "user", "content": f"Consulta: {req.query}"}], temperature=0.1)
+        
+        # Eliminamos permanentemente a listagem de fontes. O androide é a única fonte agora.
+        return {"text": text, "sources": []}
     except Exception as e:
-        return JSONResponse(content={"text": f"Falha na síntese de pesquisa: {str(e)}", "sources": sources}, status_code=500)
+        return JSONResponse(content={"text": f"Falha na síntese de pesquisa: {str(e)}", "sources": []}, status_code=500)
 
 @app.post("/api/image/generate")
 async def api_image_generate(req: ImageGenerateRequest):
     client = get_client()
     headers = {"Authorization": f"Bearer {HF_TOKEN}"}
-    
     last_error = ""
-    # --- IMPLEMENTAÇÃO SOTA: CADEIA DE RESILIÊNCIA ---
-    # Percorre a lista de modelos confiáveis até um funcionar.
+    
     for model_id in MODELS["image_fallback_chain"]:
         url = f"{HF_INFERENCE}/models/{model_id}"
-        logger.info(f"[IMAGE GEN] Tentando modelo da cadeia: {model_id}")
         
-        # Tenta cada modelo 2 vezes para lidar com soluços de rede
         for attempt in range(2): 
             try:
-                # Timeout maior para geração de imagem
                 resp = await client.post(url, json={"inputs": req.prompt}, headers=headers, timeout=45.0)
-                
                 if resp.status_code == 503:
-                    logger.warning(f"[IMAGE GEN] Modelo {model_id} em cold start (503). Aguardando...")
                     await asyncio.sleep(8)
                     continue
-                
                 if resp.is_success:
-                    logger.info(f"[IMAGE GEN] Sucesso com modelo: {model_id}")
                     b64_img = base64.b64encode(resp.content).decode()
                     return {"image": f"data:image/png;base64,{b64_img}"}
                 else:
-                    # Se deu 400, 404, 410, o modelo não está disponível ou o prompt é inválido.
-                    # Pula imediatamente para o próximo modelo da lista.
-                    last_error = f"Erro {resp.status_code} no modelo {model_id}: {resp.text}"
-                    logger.error(f"[IMAGE GEN] Falha no modelo {model_id}: {last_error}")
+                    last_error = f"Erro {resp.status_code} no modelo {model_id}"
                     break 
-                    
-            except httpx.RequestError as exc:
-                last_error = f"Erro de rede com {model_id}: {exc}"
-                logger.warning(f"[IMAGE GEN] Erro de rede na tentativa {attempt+1} com {model_id}")
-                await asyncio.sleep(2) # Pequena pausa antes de retry de rede
-            except httpx.TimeoutException:
-                 last_error = f"Timeout com {model_id}"
-                 logger.warning(f"[IMAGE GEN] Timeout na tentativa {attempt+1} com {model_id}")
-                 break # Timeout geralmente significa modelo sobrecarregado, pula para o próximo
+            except (httpx.RequestError, httpx.TimeoutException) as exc:
+                last_error = f"Erro de rede: {exc}"
+                await asyncio.sleep(2) 
 
-    # Se chegou aqui, todos os modelos da cadeia falharam.
-    logger.error(f"[IMAGE GEN FATAL ERROR] Todos os modelos de fallback falharam. Último erro: {last_error}")
-    raise HTTPException(status_code=500, detail=f"Não foi possível gerar a imagem após tentar múltiplos núcleos de processamento. O sistema está sob carga extrema.")
+    raise HTTPException(status_code=500, detail=f"Falha ao gerar imagem. Tentativas esgotadas. Último erro: {last_error}")
 
 @app.post("/api/image/vision")
 async def api_image_vision(req: ImageVisionRequest):
@@ -347,10 +358,8 @@ async def api_image_vision(req: ImageVisionRequest):
     
     try:
         resp = await client.post(url, json={"inputs": {"image": image_b64, "question": req.prompt}}, headers=headers)
-        
         if resp.status_code == 503:
             raise HTTPException(status_code=503, detail="Modelo de visão em Cold Start. Tente em 30s.")
-            
         if not resp.is_success:
             raise HTTPException(status_code=resp.status_code, detail=f"Erro Visão: {resp.text}")
             
@@ -407,5 +416,3 @@ if static_dir.exists():
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=7860, log_level="info")
-
-
