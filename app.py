@@ -411,3 +411,5 @@ if __name__ == "__main__":
     import uvicorn
     # Log_level 'info' é essencial em produção para monitorar o connection pool
     uvicorn.run(app, host="0.0.0.0", port=7860, log_level="info")
+
+
