@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Androide Neural v5.2 - HuggingFace Free</title>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
+      :root {
+        --primary-color: #00aaff;
+        --secondary-color: #00ffdd;
+        --background-dark: #111;
+        --background-light: #2d3436;
+        --panel-bg: rgba(10, 15, 20, 0.95);
+        --text-color: #00aaff;
+        --text-color-light: #89ddff;
+        --font-family: 'Orbitron', monospace;
+      }
+      body, html { margin:0; padding:0; height:100%; width:100%; background:linear-gradient(135deg,var(--background-dark),var(--background-light)); overflow:hidden; font-family:var(--font-family); color:var(--text-color); }
+      #canvas-container { position:absolute; top:0; left:0; width:100%; height:100%; z-index:1; }
+      canvas { display:block; width:100%; height:100%; }
+      #user-video { display:none; }
+      #chat-head { position:fixed; bottom:20px; right:20px; width:60px; height:60px; background:linear-gradient(45deg,var(--primary-color),var(--secondary-color)); border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; z-index:1005; box-shadow:0 0 20px rgba(0,255,221,0.5); transition:transform 0.3s ease,box-shadow 0.3s ease; }
+      #chat-head:hover { transform:scale(1.1); }
+      #chat-head svg { width:32px; height:32px; color:var(--background-dark); }
+      #chat-head.listening { background:linear-gradient(45deg,#ff4d4d,#ff8080); animation:headListenPulse 1s infinite; }
+      #chat-head.speaking { background:linear-gradient(45deg,#00aaff,#0044ff); animation:headSpeakPulse 1s infinite alternate; }
+      @keyframes headListenPulse { 0%,100%{box-shadow:0 0 15px rgba(255,77,77,0.6);transform:scale(1);} 50%{box-shadow:0 0 30px rgba(255,77,77,0.9);transform:scale(1.05);} }
+      @keyframes headSpeakPulse { 0%{box-shadow:0 0 10px rgba(0,170,255,0.4);transform:scale(1);} 100%{box-shadow:0 0 25px rgba(0,170,255,0.8);transform:scale(1.03);} }
+      .draggable-panel { position:absolute; background:var(--panel-bg); border:1px solid var(--primary-color); border-radius:10px; box-shadow:0 0 30px rgba(0,170,255,0.3); resize:both; overflow:hidden; display:flex; flex-direction:column; z-index:1001; transition:opacity 0.3s ease,transform 0.3s ease; }
+      .panel-header { position:absolute; top:0; left:0; width:100%; height:30px; cursor:move; background-color:rgba(0,170,255,0.2); border-top-left-radius:10px; border-top-right-radius:10px; display:flex; align-items:center; justify-content:space-between; padding:0 10px; font-size:0.8rem; font-weight:700; flex-shrink:0; }
+      .collapse-btn { background:none; border:none; color:var(--primary-color); cursor:pointer; padding:5px; display:flex; align-items:center; justify-content:center; }
+      .collapse-btn:hover { color:var(--secondary-color); }
+      #chat-container { top:calc(100vh - 50vh - 20px); left:calc(100vw - 500px - 20px); width:500px; height:50vh; min-width:380px; min-height:300px; max-width:100vw; max-height:100vh; padding-top:30px; overflow:hidden; opacity:0; pointer-events:none; transform:scale(0.95); }
+      #chat-container.open { opacity:1; pointer-events:auto; transform:scale(1); }
+      #chat-content { height:100%; display:flex; flex-direction:column; overflow:hidden; }
+      #chat-footer { flex-shrink:0; padding-top:10px; border-top:1px solid rgba(0,170,255,0.2); background:rgba(10,15,20,0.5); display:flex; flex-direction:column; gap:10px; }
+      #mode-panel { position:absolute; left:20px; top:250px; width:60px; height:480px; min-width:60px; min-height:100px; padding-top:30px; justify-content:center; }
+      #mode-bar-vertical { display:flex; flex-direction:column; gap:8px; align-items:center; overflow-y:auto; padding:10px 0; scrollbar-width:thin; scrollbar-color:var(--primary-color) #0a0f14; }
+      #messages { flex:1; overflow-y:auto; padding:15px; scrollbar-width:thin; scrollbar-color:var(--primary-color) #0a0f14; display:flex; flex-direction:column; }
+      #messages::-webkit-scrollbar { width:8px; }
+      #messages::-webkit-scrollbar-track { background:#0a0f14; }
+      #messages::-webkit-scrollbar-thumb { background-color:var(--primary-color); border-radius:4px; }
+      .message { margin-bottom:8px; line-height:1.5; padding:8px 12px; border-radius:8px; animation:fadeIn 0.3s ease; max-width:85%; word-wrap:break-word; }
+      @keyframes fadeIn { from{opacity:0;transform:translateY(10px);} to{opacity:1;transform:translateY(0);} }
+      .message.user { color:#fff; font-weight:700; background:rgba(255,255,255,0.1); border-left:3px solid var(--secondary-color); align-self:flex-end; }
+      .message.bot { color:var(--text-color-light); background:rgba(0,170,255,0.1); border-left:3px solid var(--primary-color); align-self:flex-start; }
+      .message.bot .image-card { border:1px solid var(--primary-color); border-radius:8px; padding:5px; margin-top:8px; display:inline-block; background:rgba(0,0,0,0.3); }
+      .message.bot img { max-width:100%; border-radius:6px; cursor:pointer; transition:transform 0.2s,box-shadow 0.2s; }
+      .message.bot img:hover { transform:scale(1.02); box-shadow:0 0 15px rgba(0,170,255,0.5); }
+      .sources-container { margin-top:15px; padding-top:10px; border-top:1px solid rgba(0,170,255,0.2); }
+      .sources-title { font-weight:bold; color:var(--secondary-color); margin-bottom:5px; font-size:0.9em; }
+      .source-list { padding-left:0; list-style-type:none; font-size:0.8em; }
+      .source-list li { margin-bottom:5px; }
+      .source-list a { color:var(--text-color-light); text-decoration:none; }
+      .source-list a:hover { color:var(--secondary-color); text-decoration:underline; }
+      .message.system { color:#ffdd44; font-style:italic; background:rgba(255,221,68,0.1); align-self:center; font-size:0.8rem; text-align:center; width:90%; }
+      .message.thinking { color:#aaaaff; font-style:italic; animation:pulse 1.5s infinite; }
+      @keyframes pulse { 0%,100%{opacity:0.7;} 50%{opacity:1;} }
+      .mode-btn { padding:0; width:38px; height:38px; border:1px solid var(--primary-color); border-radius:8px; background:transparent; color:var(--primary-color); cursor:pointer; transition:all 0.3s ease; font-family:var(--font-family); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+      .mode-btn svg { width:20px; height:20px; }
+      .mode-btn.active { background:var(--primary-color); color:var(--background-dark); box-shadow:0 0 10px rgba(0,170,255,0.5); }
+      .mode-btn:hover:not(.active) { background:rgba(0,170,255,0.2); }
+      #voice-selector { background:rgba(0,170,255,0.1); color:var(--primary-color); border:1px solid var(--primary-color); border-radius:5px; padding:5px; font-family:var(--font-family); width:100%; }
+      #image-upload-container { text-align:center; padding:0 15px; display:flex; gap:10px; align-items:center; justify-content:center; }
+      #image-preview { max-width:80px; max-height:80px; border-radius:5px; border:1px dashed var(--primary-color); margin-top:5px; object-fit:cover; }
+      #input-container { display:flex; gap:5px; align-items:stretch; padding:0 15px 10px 15px; position:relative; }
+      #live-mode-indicator { display:none; flex-direction:column; align-items:center; justify-content:center; padding:10px; color:var(--text-color-light); }
+      #live-transcript { font-style:italic; min-height:1.5em; text-align:center; }
+      #hang-up-btn { margin-top:10px; background:#ff4d4d; border-color:#ff8080; color:#fff; width:50px; height:50px; border-radius:50%; padding:0; }
+      #hang-up-btn:hover { background-color:#ff1a1a; box-shadow:0 0 10px rgba(255,77,77,0.5); }
+      #user-input { flex:1; padding:12px 16px; font-size:1rem; border:2px solid var(--primary-color); border-radius:8px; background:rgba(0,170,255,0.1); color:var(--text-color); outline:none; font-family:var(--font-family); transition:all 0.3s ease; }
+      #user-input:focus { border-color:var(--secondary-color); box-shadow:0 0 15px rgba(0,255,221,0.3); }
+      #user-input:disabled { background:#1a1a1a; border-color:#333; color:#555; cursor:not-allowed; }
+      .btn { padding:12px 18px; border:2px solid var(--primary-color); border-radius:8px; background:linear-gradient(45deg,var(--primary-color),#00ddff); color:#000; font-weight:700; cursor:pointer; transition:all 0.3s ease; font-family:var(--font-family); display:flex; align-items:center; justify-content:center; gap:8px; }
+      .btn.small-btn { padding:0; width:38px; height:38px; flex-shrink:0; }
+      .btn:hover:not(:disabled) { background:linear-gradient(45deg,var(--secondary-color),#89ffee); transform:translateY(-2px); box-shadow:0 5px 15px rgba(0,255,221,0.4); }
+      .btn:disabled { background:#333; border-color:#444; color:#666; cursor:not-allowed; transform:none; box-shadow:none; }
+      .btn.recording { background:linear-gradient(45deg,#ff6666,#ffaaaa); animation:recordingPulse 1s infinite; }
+      @keyframes recordingPulse { 0%,100%{box-shadow:0 0 5px rgba(255,102,102,0.5);} 50%{box-shadow:0 0 25px rgba(255,102,102,0.8);} }
+      #suggested-prompts { display:flex; flex-wrap:wrap; gap:8px; padding:0 15px 10px 15px; border-bottom:1px solid rgba(0,170,255,0.1); margin-bottom:10px; }
+      .prompt-btn { background:rgba(0,170,255,0.15); border:1px solid rgba(0,170,255,0.4); color:var(--text-color-light); padding:6px 12px; border-radius:20px; cursor:pointer; transition:all 0.2s ease; font-size:0.8rem; font-family:var(--font-family); }
+      .prompt-btn:hover { background:var(--primary-color); color:var(--background-dark); }
+      #top-left-controls { position:absolute; top:20px; left:20px; display:flex; flex-direction:column; gap:10px; align-items:flex-start; z-index:1002; }
+      #control-buttons-group { display:flex; gap:10px; }
+      #status-panel { background:var(--panel-bg); border:1px solid var(--primary-color); border-radius:8px; padding:10px; font-size:0.8rem; box-shadow:0 0 15px rgba(0,170,255,0.2); }
+      .status-item { display:flex; justify-content:space-between; gap:15px; }
+      .status-value { font-weight:bold; color:var(--secondary-color); }
+      #top-right-controls { position:absolute; top:20px; right:20px; display:flex; gap:10px; z-index:1002; align-items:center; }
+      #clock-panel { width:auto; padding:0 10px; font-size:0.8rem; line-height:20px; height:36px; }
+      .control-btn { width:36px; height:36px; background:rgba(0,170,255,0.2); border:1px solid var(--primary-color); border-radius:5px; color:var(--primary-color); cursor:pointer; transition:all 0.3s ease; display:flex; align-items:center; justify-content:center; font-size:1rem; font-weight:bold; }
+      .control-btn:hover { background:rgba(0,170,255,0.4); transform:translateY(-1px); }
+      .control-btn.active { background:var(--primary-color); color:var(--background-dark); box-shadow:0 0 10px rgba(0,170,255,0.5); }
+      #image-modal { display:none; position:fixed; z-index:2000; left:0; top:0; width:100%; height:100%; overflow:auto; background-color:rgba(0,0,0,0.9); justify-content:center; align-items:center; flex-direction:column; }
+      #modal-image { margin:auto; display:block; max-width:85%; max-height:80%; border-radius:10px; border:2px solid var(--primary-color); }
+      #modal-close { position:absolute; top:20px; right:35px; color:#f1f1f1; font-size:40px; font-weight:bold; cursor:pointer; }
+      #modal-close:hover { color:var(--primary-color); }
+      #modal-download { margin-top:20px; text-decoration:none; }
+      #video-panel { display:none; top:50px; left:50px; width:560px; height:370px; min-width:300px; min-height:200px; padding-top:30px; }
+      #video-content-wrapper { position:relative; width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+      #video-thumbnail-container { width:100%; height:100%; display:flex; flex-direction:column; justify-content:center; align-items:center; cursor:default; background-color:#000; position:relative; }
+      #video-thumbnail { width:100%; height:100%; object-fit:cover; opacity:0.6; }
+      #video-title { position:absolute; bottom:50px; left:10px; right:10px; color:#fff; font-size:1rem; text-shadow:1px 1px 3px #000; padding:5px; background:linear-gradient(to top,rgba(0,0,0,0.7),transparent); border-radius:0 0 8px 8px; text-align:center; }
+      #video-open-btn { position:absolute; bottom:10px; }
+      #video-close { position:absolute; right:10px; top:5px; cursor:pointer; color:#ff6666; font-size:20px; font-weight:bold; z-index:1003; }
+      #video-close:hover { color:#ffffff; }
+      .loading-spinner { display:inline-block; width:16px; height:16px; border:2px solid rgba(0,170,255,0.3); border-radius:50%; border-top-color:var(--primary-color); animation:spin 1s ease-in-out infinite; margin-right:8px; vertical-align:middle; }
+      @keyframes spin { to{transform:rotate(360deg);} }
+      #confirm-modal { display:none; position:fixed; z-index:3000; left:0; top:0; width:100%; height:100%; background-color:rgba(0,0,0,0.7); justify-content:center; align-items:center; }
+      .confirm-modal-content { background:rgba(10,15,20,0.98); border:1px solid var(--primary-color); border-radius:10px; padding:25px; width:90%; max-width:400px; text-align:center; box-shadow:0 0 30px rgba(0,170,255,0.3); }
+      #confirm-modal-text { margin-bottom:20px; font-size:1rem; line-height:1.6; }
+      .confirm-modal-buttons { display:flex; justify-content:center; gap:15px; }
+      .confirm-modal-buttons button { padding:10px 20px; border-radius:5px; cursor:pointer; font-family:var(--font-family); font-weight:bold; transition:all 0.2s ease; }
+      #confirm-yes-btn { background-color:#ff4d4d; border:1px solid #ff8080; color:#fff; }
+      #confirm-yes-btn:hover { background-color:#ff1a1a; }
+      #confirm-no-btn { background-color:transparent; border:1px solid var(--primary-color); color:var(--primary-color); }
+      #confirm-no-btn:hover { background-color:rgba(0,170,255,0.2); }
+      @media (max-width:768px) {
+        #chat-container { left:10px; right:10px; width:auto; height:50vh; top:auto; bottom:10px; }
+        #mode-panel { left:10px; top:10px; width:calc(100vw - 20px); height:60px; padding-top:0; }
+        #mode-panel-header { display:none; }
+        #mode-bar-vertical { flex-direction:row; justify-content:center; width:100%; overflow-x:auto; overflow-y:hidden; }
+        #top-left-controls, #top-right-controls { display:none; }
+      }
+    </style>
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.154.0/build/three.module.js",
+        "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.154.0/examples/jsm/"
+      }
+    }
+    </script>
+</head>
+<body>
+    <video id="user-video" autoplay muted playsinline></video>
+    <div id="canvas-container"></div>
+    <div id="top-left-controls">
+        <div id="status-panel">
+            <div class="status-item"><span>Estado:</span><span id="status-state" class="status-value">Inicializando</span></div>
+            <div class="status-item"><span>Emocao:</span><span id="status-emotion" class="status-value">Neutro</span></div>
+            <div class="status-item"><span>Visema:</span><span id="status-viseme" class="status-value">Silencio</span></div>
+            <div class="status-item"><span>Intensidade:</span><span id="status-intensity" class="status-value">0%</span></div>
+        </div>
+        <div id="control-buttons-group">
+            <button id="drag-robot-btn" class="control-btn" title="Mover Androide">&#x2725;</button>
+            <button id="chinese-animation-btn" class="control-btn" title="Movimentos Fluidos">&#x267E;</button>
+            <button id="face-track-btn" class="control-btn" title="Rastreamento Facial">&#x1F441;</button>
+        </div>
+    </div>
+    <div id="top-right-controls">
+        <div id="clock-panel" class="control-btn"></div>
+        <button id="layout-default-btn" class="control-btn" title="Layout Padrao">D</button>
+        <button id="layout-vertical-btn" class="control-btn" title="Layout Vertical">V</button>
+        <button id="layout-horizontal-btn" class="control-btn" title="Layout Horizontal">H</button>
+    </div>
+    <div id="mode-panel" class="draggable-panel">
+        <div id="mode-panel-header" class="panel-header">Ferramentas</div>
+        <div id="mode-bar-vertical">
+            <button id="mode-chat" class="mode-btn active" title="Conversar">&#x1F4AC;</button>
+            <button id="mode-live-conversation" class="mode-btn" title="Conversa ao Vivo">&#x1F3A4;</button>
+            <button id="mode-image" class="mode-btn" title="Gerar Imagem">&#x1F5BC;</button>
+            <button id="mode-visual-analysis" class="mode-btn" title="Analise Visual">&#x1F441;</button>
+            <button id="mode-video" class="mode-btn" title="Pesquisar Video">&#x25B6;</button>
+            <button id="mode-deep-research" class="mode-btn" title="Pesquisa Profunda">&#x1F4DA;</button>
+            <button id="mode-live-web" class="mode-btn" title="Pesquisa Web">&#x1F310;</button>
+        </div>
+    </div>
+    <div id="chat-head">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M0 2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.5a1 1 0 0 0-.8.4l-1.9 2.533a1 1 0 0 1-1.6 0L5.3 12.4a1 1 0 0 0-.8-.4H2a2 2 0 0 1-2-2z"/></svg>
+    </div>
+    <div id="chat-container" class="draggable-panel open">
+        <div id="chat-header" class="panel-header">
+            <span>Androide Neural v5.2</span>
+            <button id="chat-collapse-btn" class="collapse-btn" title="Recolher">&#x25BC;</button>
+        </div>
+        <div id="chat-content">
+            <div id="messages"></div>
+            <div id="chat-footer">
+                <div id="main-chat-area">
+                    <div id="suggested-prompts"></div>
+                    <select id="voice-selector"></select>
+                    <div id="image-upload-container" style="display:none;">
+                        <input type="file" id="image-upload" accept="image/*" style="display:none;">
+                        <label for="image-upload" class="btn">Carregar Imagem</label>
+                        <img id="image-preview" src="" alt="Preview" style="display:none;">
+                    </div>
+                    <div id="live-mode-indicator">
+                        <div id="live-transcript">... ouvindo ...</div>
+                        <button id="hang-up-btn" class="btn">&#x260E;</button>
+                    </div>
+                    <div id="input-container">
+                        <input id="user-input" type="text" placeholder="Converse com o Androide Neural..." autocomplete="off"/>
+                        <button id="mic-btn" class="btn small-btn">&#x1F3A4;</button>
+                        <button id="send-btn" class="btn small-btn">&#x26A1;</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div id="video-panel" class="draggable-panel">
+        <div id="video-header" class="panel-header">
+            Player de Video
+            <span id="video-close" style="margin-left:auto;">&times;</span>
+        </div>
+        <div id="video-content-wrapper">
+            <div id="video-thumbnail-container" style="display:none;">
+                <img id="video-thumbnail" src="" alt="Thumbnail">
+                <div id="video-title"></div>
+                <button id="video-open-btn" class="btn">Abrir no YouTube</button>
+            </div>
+        </div>
+    </div>
+    <div id="image-modal">
+        <span id="modal-close">&times;</span>
+        <img id="modal-image" alt="Imagem">
+        <a id="modal-download" class="btn">Baixar Imagem</a>
+    </div>
+    <div id="confirm-modal">
+        <div class="confirm-modal-content">
+            <p id="confirm-modal-text"></p>
+            <div class="confirm-modal-buttons">
+                <button id="confirm-no-btn">Nao</button>
+                <button id="confirm-yes-btn">Sim</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+
+        // ====== CONSTANTS ======
+        const AVG_CHARS_PER_SECOND = 13;
+        const SILENCE_TIMEOUT = 800;
+        const VISEME_TRANSITION_SPEED = 25.0;
+        const THINKING_PULSE_COLOR = new THREE.Color(0x00aaff);
+
+        // ====== STATE ======
+        let currentMode = 'chat';
+        let uploadedImageBase64 = null;
+        let audioContext;
+        let conversationHistory = [];
+        let speechRate = 1.15;
+        let robotDragMode = false, isDraggingRobot = false;
+        let chineseAnimationMode = false;
+        let isLiveModeActive = false;
+        let recognition, silenceTimer;
+
+        // 3D state
+        let scene, camera, renderer, controls, clock;
+        let androidGroup, headMesh, jawGroup, neckMesh;
+        let leftEye, rightEye, leftUpperEyelid, leftLowerEyelid, rightUpperEyelid, rightLowerEyelid;
+        let upperLip, lowerLip, upperTeeth, lowerTeeth, tongue, leftBrow, rightBrow;
+        let thinkingPulse;
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        const dragPlane = new THREE.Plane();
+        const dragOffset = new THREE.Vector3();
+
+        // Face tracking
+        let faceTrackingActive = false;
+
+        // Animation state
+        let currentEmotion = 'neutral', emotionTarget = 'neutral';
+        let isSpeaking = false;
+        let eyeTargetX = 0, eyeTargetY = 0, eyeCurrentX = 0, eyeCurrentY = 0;
+        let lastSaccade = 0, saccadeInterval = 3;
+        let blinkState = 0, lastBlink = 0, blinkInterval = 4, blinkSpeed = 8;
+        let breathingPhase = 0, headIdlePhase = 0;
+        let speechAnimator, currentText = '', charIndex = 0, speechStartTime = 0;
+        let targetViseme = 'silence';
+        let currentViseme = { jaw: 0, lipsX: 1.0, lipsY: 0.1 };
+
+        // ====== DATA MAPS ======
+        const charToVisemeMap = { 'a':'A','e':'E','i':'I','o':'O','u':'U','m':'M','b':'M','p':'M','n':'M','f':'F','v':'F','l':'L','d':'L','t':'L','s':'S','z':'S','c':'K','k':'K','q':'K','r':'R' };
+        const expressions = { neutral:{browY:0,lidTension:0,mouthCurve:0,jawDrop:0}, happy:{browY:0.15,lidTension:0.3,mouthCurve:0.4,jawDrop:0.1}, sad:{browY:-0.25,lidTension:-0.2,mouthCurve:-0.3,jawDrop:0.05}, angry:{browY:-0.4,lidTension:0.5,mouthCurve:-0.15,jawDrop:0.25}, surprised:{browY:0.5,lidTension:-0.4,mouthCurve:0.2,jawDrop:0.6}, thinking:{browY:0.2,lidTension:0.15,mouthCurve:-0.1,jawDrop:0.05} };
+        const visemes = { silence:{jaw:0,lipsX:1.0,lipsY:0.2}, A:{jaw:0.9,lipsX:0.8,lipsY:0.8}, E:{jaw:0.4,lipsX:1.2,lipsY:0.7}, I:{jaw:0.2,lipsX:1.3,lipsY:0.6}, O:{jaw:0.6,lipsX:0.6,lipsY:0.7}, U:{jaw:0.3,lipsX:0.4,lipsY:0.6}, M:{jaw:0.05,lipsX:1.0,lipsY:0.15}, F:{jaw:0.2,lipsX:1.1,lipsY:0.4}, L:{jaw:0.5,lipsX:0.9,lipsY:0.6}, S:{jaw:0.1,lipsX:1.1,lipsY:0.5}, K:{jaw:0.6,lipsX:1.0,lipsY:0.7}, R:{jaw:0.3,lipsX:1.1,lipsY:0.6} };
+
+        // ====== DOM ======
+        const ui = {
+            container: document.getElementById('canvas-container'),
+            userVideo: document.getElementById('user-video'),
+            messagesEl: document.getElementById('messages'),
+            userInput: document.getElementById('user-input'),
+            sendBtn: document.getElementById('send-btn'),
+            micBtn: document.getElementById('mic-btn'),
+            modeBtns: {
+                chat: document.getElementById('mode-chat'),
+                live_conversation: document.getElementById('mode-live-conversation'),
+                image: document.getElementById('mode-image'),
+                visual_analysis: document.getElementById('mode-visual-analysis'),
+                video: document.getElementById('mode-video'),
+                deep_research: document.getElementById('mode-deep-research'),
+                live_web: document.getElementById('mode-live-web'),
+            },
+            imageUploadContainer: document.getElementById('image-upload-container'),
+            imageUploadInput: document.getElementById('image-upload'),
+            imagePreview: document.getElementById('image-preview'),
+            chatContainer: document.getElementById('chat-container'),
+            chatHeader: document.getElementById('chat-header'),
+            chatCollapseBtn: document.getElementById('chat-collapse-btn'),
+            chatHead: document.getElementById('chat-head'),
+            dragRobotBtn: document.getElementById('drag-robot-btn'),
+            chineseAnimationBtn: document.getElementById('chinese-animation-btn'),
+            faceTrackBtn: document.getElementById('face-track-btn'),
+            confirmModal: document.getElementById('confirm-modal'),
+            confirmModalText: document.getElementById('confirm-modal-text'),
+            confirmYesBtn: document.getElementById('confirm-yes-btn'),
+            confirmNoBtn: document.getElementById('confirm-no-btn'),
+            voiceSelector: document.getElementById('voice-selector'),
+            layoutDefaultBtn: document.getElementById('layout-default-btn'),
+            layoutVerticalBtn: document.getElementById('layout-vertical-btn'),
+            layoutHorizontalBtn: document.getElementById('layout-horizontal-btn'),
+            videoPanel: document.getElementById('video-panel'),
+            videoHeader: document.getElementById('video-header'),
+            videoCloseBtn: document.getElementById('video-close'),
+            videoThumbnailContainer: document.getElementById('video-thumbnail-container'),
+            videoOpenBtn: document.getElementById('video-open-btn'),
+            videoTitle: document.getElementById('video-title'),
+            videoThumbnail: document.getElementById('video-thumbnail'),
+            imageModal: document.getElementById('image-modal'),
+            modalClose: document.getElementById('modal-close'),
+            suggestedPrompts: document.getElementById('suggested-prompts'),
+            modePanel: document.getElementById('mode-panel'),
+            modePanelHeader: document.getElementById('mode-panel-header'),
+            clockPanel: document.getElementById('clock-panel'),
+            liveModeIndicator: document.getElementById('live-mode-indicator'),
+            liveTranscript: document.getElementById('live-transcript'),
+            hangUpBtn: document.getElementById('hang-up-btn'),
+            inputContainer: document.getElementById('input-container'),
+        };
+
+        // ====== SHADERS ======
+        const vertexShader = `varying vec3 vNormal; varying vec3 vViewPosition; varying vec2 vUv; void main(){ vUv=uv; vNormal=normalize(normalMatrix*normal); vec4 mvp=modelViewMatrix*vec4(position,1.0); vViewPosition=-mvp.xyz; gl_Position=projectionMatrix*mvp; }`;
+        const fragmentShader = `uniform vec3 baseColor; uniform float time; uniform float scanlineIntensity; varying vec3 vNormal; varying vec3 vViewPosition; varying vec2 vUv; float noise(vec2 st){return fract(sin(dot(st.xy,vec2(12.9898,78.233)))*43758.5453123);} void main(){ vec3 c=baseColor+noise(vUv*500.0)*0.02; vec3 vd=normalize(vViewPosition); float f=pow(1.0-abs(dot(vNormal,vd)),3.0); c+=f*0.4; float sl=sin((vUv.y+time*0.2)*20.0)*0.5+0.5; c+=vec3(0.0,0.2,0.3)*pow(sl,10.0)*scanlineIntensity; gl_FragColor=vec4(c,1.0); }`;
+
+        // ============================================================
+        // BACKEND API CALLS - All go through /api/* on same origin
+        // No tokens exposed. Backend handles HF auth.
+        // ============================================================
+
+        async function apiCall(endpoint, body) {
+            const resp = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            if (!resp.ok) {
+                const err = await resp.json().catch(() => ({ text: `HTTP ${resp.status}` }));
+                throw new Error(err.text || err.error || `Erro ${resp.status}`);
+            }
+            return await resp.json();
+        }
+
+        async function callChat(text, mode) {
+            return await apiCall('/api/chat', {
+                text,
+                history: conversationHistory,
+                mode: mode || currentMode,
+            });
+        }
+
+        async function callSearch(query) {
+            return await apiCall('/api/search', { query });
+        }
+
+        async function callImageGenerate(prompt) {
+            return await apiCall('/api/image/generate', { prompt });
+        }
+
+        async function callVision(prompt, imageBase64) {
+            return await apiCall('/api/image/vision', { prompt, image: imageBase64 });
+        }
+
+        async function callGenerate(prompt) {
+            return await apiCall('/api/generate', { prompt });
+        }
+
+        async function callSynthesizePrompt(text) {
+            return await apiCall('/api/synthesize-prompt', {
+                text,
+                history: conversationHistory,
+            });
+        }
+
+        async function callVideoSearch(text) {
+            return await apiCall('/api/video-search', { text });
+        }
+
+        // ====== 3D SETUP ======
+        function setupScene() {
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x111118, 0.025);
+            scene.background = new THREE.Color(0x111118);
+            camera = new THREE.PerspectiveCamera(45, ui.container.clientWidth / ui.container.clientHeight, 0.1, 1000);
+            camera.position.set(0, 2, 25);
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(ui.container.clientWidth, ui.container.clientHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            ui.container.appendChild(renderer.domElement);
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.target.set(0, 2, 0);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.minDistance = 15;
+            controls.maxDistance = 50;
+            clock = new THREE.Clock();
+        }
+
+        function setupLighting() {
+            scene.add(new THREE.AmbientLight(0x404050, 0.5));
+            const k = new THREE.SpotLight(0xffffff, 5, 100, Math.PI/7, 0.2, 1);
+            k.position.set(10, 10, 15); k.castShadow = true; scene.add(k);
+            const f = new THREE.SpotLight(0x88aaff, 3, 80, Math.PI/5, 0.3, 1);
+            f.position.set(-10, 8, 12); scene.add(f);
+            const r = new THREE.SpotLight(0x00ffff, 6, 80, Math.PI/9, 0.1, 2);
+            r.position.set(0, 15, -10); scene.add(r);
+        }
+
+        function createAdvancedAndroid() {
+            androidGroup = new THREE.Group();
+            scene.add(androidGroup);
+            const mat = new THREE.ShaderMaterial({
+                uniforms: { time:{value:0}, baseColor:{value:new THREE.Color(0x808090)}, scanlineIntensity:{value:0.0} },
+                vertexShader, fragmentShader
+            });
+            neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.8,2.2,3,16), mat);
+            neckMesh.castShadow = true;
+            androidGroup.add(neckMesh);
+
+            const hg = new THREE.SphereGeometry(4, 64, 64);
+            const hp = hg.attributes.position;
+            for(let i=0;i<hp.count;i++){
+                const v=new THREE.Vector3().fromBufferAttribute(hp,i);
+                v.x*=0.9; v.y*=1.1; v.z*=0.95;
+                if(v.y<-1.5){v.x*=1.15;v.z*=1.1;}
+                if(v.y>0.5&&v.y<2.0&&v.z>0) v.z+=Math.sin((v.y-0.5)*Math.PI)*0.5*(1.0-Math.abs(v.x)/3.5);
+                if(Math.abs(v.x)<0.5&&v.y>0.8&&v.y<2.5&&v.z>0) v.z+=0.8*(1.0-Math.abs(v.x)/0.5);
+                hp.setXYZ(i,v.x,v.y,v.z);
+            }
+            hg.computeVertexNormals();
+            headMesh = new THREE.Mesh(hg, mat);
+            headMesh.position.y = 1.5;
+            headMesh.castShadow = true;
+            androidGroup.add(headMesh);
+
+            jawGroup = new THREE.Group();
+            jawGroup.position.set(0, 1.1, 0.4);
+            headMesh.add(jawGroup);
+
+            createEyesAndBrows(mat);
+            createMouth(mat);
+
+            const pg = new THREE.SphereGeometry(4.1, 64, 64);
+            const pm = new THREE.MeshBasicMaterial({color:THINKING_PULSE_COLOR,transparent:true,opacity:0,depthWrite:false});
+            thinkingPulse = new THREE.Mesh(pg, pm);
+            thinkingPulse.position.copy(headMesh.position);
+            androidGroup.add(thinkingPulse);
+        }
+
+        function createEyesAndBrows(mat) {
+            const eyeY=1.5, eyeZ=3, eyeX=1.5;
+            const scl = new THREE.MeshStandardMaterial({color:0x5c5c5c,roughness:0.1,metalness:0.2});
+            const iris = new THREE.MeshBasicMaterial({color:0x00aaff,toneMapped:false});
+            const pup = new THREE.MeshBasicMaterial({color:0x000000});
+
+            leftEye = new THREE.Group();
+            leftEye.add(new THREE.Mesh(new THREE.SphereGeometry(0.7,32,32), scl));
+            const i1 = new THREE.Mesh(new THREE.SphereGeometry(0.35,32,32), iris); i1.position.z=0.6; leftEye.add(i1);
+            const p1 = new THREE.Mesh(new THREE.SphereGeometry(0.15,16,16), pup); p1.position.z=0.61; leftEye.add(p1);
+            leftEye.position.set(-eyeX, headMesh.position.y+eyeY, eyeZ);
+            androidGroup.add(leftEye);
+
+            rightEye = leftEye.clone(true);
+            rightEye.position.x = eyeX;
+            androidGroup.add(rightEye);
+
+            const ug = new THREE.SphereGeometry(0.76,32,32,0,Math.PI*2,0,Math.PI/2.5);
+            const lg = new THREE.SphereGeometry(0.76,32,32,0,Math.PI*2,Math.PI/1.8,Math.PI);
+            const lm = mat.clone();
+
+            leftUpperEyelid = new THREE.Mesh(ug, lm);
+            leftUpperEyelid.position.set(-eyeX, headMesh.position.y+eyeY, eyeZ);
+            androidGroup.add(leftUpperEyelid);
+            leftLowerEyelid = new THREE.Mesh(lg, lm);
+            leftLowerEyelid.position.set(-eyeX, headMesh.position.y+eyeY, eyeZ);
+            androidGroup.add(leftLowerEyelid);
+
+            rightUpperEyelid = leftUpperEyelid.clone(); rightUpperEyelid.position.x=eyeX; androidGroup.add(rightUpperEyelid);
+            rightLowerEyelid = leftLowerEyelid.clone(); rightLowerEyelid.position.x=eyeX; androidGroup.add(rightLowerEyelid);
+
+            const bg = new THREE.CapsuleGeometry(0.2,1.6,4,8);
+            leftBrow = new THREE.Mesh(bg, lm);
+            leftBrow.position.set(-1.5, headMesh.position.y+2.2, 3.3);
+            leftBrow.rotation.set(0, Math.PI/2, -Math.PI/14);
+            androidGroup.add(leftBrow);
+            rightBrow = leftBrow.clone();
+            rightBrow.position.x=1.5; rightBrow.rotation.z=Math.PI/14;
+            androidGroup.add(rightBrow);
+        }
+
+        function createMouth(mat) {
+            const teethMat = new THREE.MeshStandardMaterial({color:0xcccccc,roughness:0.4});
+            const tongMat = new THREE.MeshStandardMaterial({color:0x5c1f33,roughness:0.8});
+            const es = {depth:0.2,bevelEnabled:true,bevelSegments:3,steps:2,bevelSize:0.05,bevelThickness:0.05};
+
+            const uls = new THREE.Shape().moveTo(-1.2,0).bezierCurveTo(-0.6,0.4,0.6,0.4,1.2,0).bezierCurveTo(0.5,0.15,-0.5,0.15,-1.2,0);
+            upperLip = new THREE.Mesh(new THREE.ExtrudeGeometry(uls,es), mat);
+            upperLip.position.set(0,0.4,3.6);
+            headMesh.add(upperLip);
+
+            const lls = new THREE.Shape().moveTo(-1.1,0).bezierCurveTo(-0.7,-0.5,0.7,-0.5,1.1,0).bezierCurveTo(0.5,0.1,-0.5,0.1,-1.1,0);
+            lowerLip = new THREE.Mesh(new THREE.ExtrudeGeometry(lls,es), mat);
+            lowerLip.position.set(0,-0.8,3.3);
+            jawGroup.add(lowerLip);
+
+            function makeTeeth(count,w,h){
+                const g=new THREE.Group(), r=1.5;
+                for(let i=0;i<count;i++){
+                    const t=new THREE.Mesh(new THREE.CapsuleGeometry(w/2,h-w,4,8),teethMat);
+                    const a=(i/(count-1)-0.5)*(count*(w*1.1)/r);
+                    t.position.x=Math.sin(a)*r; t.position.z=-(Math.cos(a)*r-r); t.rotation.y=-a;
+                    g.add(t);
+                }
+                return g;
+            }
+
+            upperTeeth = makeTeeth(8,0.2,0.4);
+            upperTeeth.position.set(0,0.15,3.5); upperTeeth.visible=false;
+            headMesh.add(upperTeeth);
+
+            lowerTeeth = makeTeeth(8,0.18,0.35);
+            lowerTeeth.position.set(0,-0.6,3.3); lowerTeeth.visible=false;
+            jawGroup.add(lowerTeeth);
+
+            tongue = new THREE.Mesh(new THREE.SphereGeometry(0.8,16,8,0,Math.PI*2,0,Math.PI/2), tongMat);
+            tongue.scale.set(1,0.3,1.2);
+            tongue.position.set(0,-0.7,2.6);
+            tongue.rotation.x=-0.2;
+            jawGroup.add(tongue);
+        }
+
+        // ====== ANIMATION LOOP ======
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = clock.getDelta();
+            updateBreathing(dt);
+            updateFacialExpression(dt);
+            updateVisemes(dt);
+            updateEyeMovement(dt);
+            updateBlinking(dt);
+            if(!chineseAnimationMode) updateHeadIdleMovement(dt);
+            if(androidGroup) androidGroup.traverse(c=>{if(c.material&&c.material.uniforms) c.material.uniforms.time.value=clock.getElapsedTime();});
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        function updateBreathing(dt) {
+            breathingPhase+=dt*0.8;
+            const b=Math.sin(breathingPhase)*0.04;
+            if(neckMesh) neckMesh.scale.y=1.0+b*0.5;
+            if(headMesh) headMesh.position.y=1.5+b*0.3;
+        }
+        function updateHeadIdleMovement(dt) {
+            if(isSpeaking||faceTrackingActive) return;
+            headIdlePhase+=dt*0.25;
+            if(headMesh){headMesh.rotation.y=Math.sin(headIdlePhase)*0.05;headMesh.rotation.x=Math.sin(headIdlePhase*0.7)*0.03;}
+        }
+        function updateFacialExpression() {
+            if(!upperLip||!jawGroup) return;
+            upperLip.position.y=0.4+(upperLip.userData.emotionCurve||0)*0.15;
+            upperLip.rotation.x=(upperLip.userData.emotionCurve||0)*0.4;
+            jawGroup.rotation.x=(currentViseme.jaw+(jawGroup.userData.emotionJawDrop||0))*0.6;
+        }
+        function updateVisemes(dt) {
+            if(!jawGroup||!upperLip||!lowerLip||!tongue||!upperTeeth||!lowerTeeth) return;
+            const ts=visemes[targetViseme]||visemes.silence;
+            currentViseme.jaw=THREE.MathUtils.lerp(currentViseme.jaw,ts.jaw,dt*VISEME_TRANSITION_SPEED);
+            currentViseme.lipsX=THREE.MathUtils.lerp(currentViseme.lipsX,ts.lipsX,dt*VISEME_TRANSITION_SPEED);
+            currentViseme.lipsY=THREE.MathUtils.lerp(currentViseme.lipsY,ts.lipsY,dt*VISEME_TRANSITION_SPEED);
+            upperLip.scale.x=lowerLip.scale.x=currentViseme.lipsX;
+            upperLip.scale.y=0.5+currentViseme.lipsY*1.2;
+            lowerLip.scale.y=0.5+currentViseme.lipsY*1.5;
+            tongue.visible=(targetViseme==='L'||targetViseme==='K'||targetViseme==='R');
+            const fj=currentViseme.jaw+(jawGroup.userData.emotionJawDrop||0);
+            upperTeeth.visible=lowerTeeth.visible=fj>0.15;
+        }
+        function updateEyeMovement(dt) {
+            if(!leftEye||!rightEye) return;
+            if(!faceTrackingActive){
+                const t=clock.getElapsedTime();
+                if(t>lastSaccade+saccadeInterval){eyeTargetX=(Math.random()-0.5)*0.6;eyeTargetY=(Math.random()-0.5)*0.4;lastSaccade=t;saccadeInterval=2+Math.random()*3;}
+            }
+            eyeCurrentX=THREE.MathUtils.lerp(eyeCurrentX,eyeTargetX,dt*6);
+            eyeCurrentY=THREE.MathUtils.lerp(eyeCurrentY,eyeTargetY,dt*6);
+            leftEye.rotation.x=rightEye.rotation.x=eyeCurrentY;
+            leftEye.rotation.y=rightEye.rotation.y=eyeCurrentX;
+        }
+        function updateBlinking(dt) {
+            if(!leftUpperEyelid) return;
+            const t=clock.getElapsedTime();
+            if(t>lastBlink+blinkInterval&&blinkState===0){blinkState=0.01;lastBlink=t;}
+            if(blinkState>0){
+                blinkState+=dt*blinkSpeed;
+                let a=(blinkState<Math.PI)?Math.sin(blinkState):0;
+                if(blinkState>=Math.PI) blinkState=0;
+                leftUpperEyelid.rotation.x=rightUpperEyelid.rotation.x=a*Math.PI/3;
+                leftLowerEyelid.rotation.x=rightLowerEyelid.rotation.x=-a*Math.PI/9;
+            }
+        }
+
+        // ====== UI HELPERS ======
+        function addMessage(text, sender, cls='') {
+            const d=document.createElement('div'); d.className=`message ${sender} ${cls}`; d.innerHTML=text;
+            ui.messagesEl.appendChild(d); ui.messagesEl.scrollTop=ui.messagesEl.scrollHeight;
+            return d;
+        }
+        function addImageMessage(url, sender) {
+            const d=addMessage('',sender);
+            d.innerHTML=`<div class="image-card"><img src="${url}" alt="Imagem IA"></div>`;
+            d.querySelector('img').addEventListener('click',()=>{ui.imageModal.style.display='flex';document.getElementById('modal-image').src=url;document.getElementById('modal-download').href=url;document.getElementById('modal-download').download='imagem-'+Date.now()+'.png';});
+        }
+        function updateStatus(type, value) {
+            const el=document.getElementById(`status-${type}`);
+            if(el) el.textContent=value;
+            if(type==='state'){ui.chatHead.classList.remove('listening','speaking');if(value==='Ouvindo')ui.chatHead.classList.add('listening');if(value==='Falando')ui.chatHead.classList.add('speaking');}
+        }
+        function setEmotion(emotion, isThinking=false) {
+            if(expressions[emotion]){
+                emotionTarget=emotion;
+                const te=expressions[emotion];
+                const dur=0.7, ease='power3.out';
+                if(leftBrow&&rightBrow){
+                    gsap.to(leftBrow.position,{y:(headMesh.position.y+2.2)+te.browY,duration:dur,ease});
+                    gsap.to(rightBrow.position,{y:(headMesh.position.y+2.2)+te.browY,duration:dur,ease});
+                }
+                if(upperLip&&jawGroup){
+                    gsap.to(upperLip.userData,{emotionCurve:te.mouthCurve,duration:dur,ease});
+                    gsap.to(jawGroup.userData,{emotionJawDrop:te.jawDrop,duration:dur,ease});
+                }
+            }
+            if(thinkingPulse&&headMesh){
+                thinkingPulse.material.opacity=isThinking?(0.3+Math.sin(clock.getElapsedTime()*5)*0.2):0;
+                if(!isThinking&&!chineseAnimationMode) headMesh.material.uniforms.scanlineIntensity.value=0;
+            }
+        }
+        function displaySuggestedPrompts(prompts) {
+            ui.suggestedPrompts.innerHTML='';
+            if(!prompts||!prompts.length) return;
+            prompts.forEach(p=>{
+                const b=document.createElement('button'); b.className='prompt-btn'; b.textContent=p;
+                b.onclick=()=>{ui.userInput.value=p;processAndRespond(p);};
+                ui.suggestedPrompts.appendChild(b);
+            });
+        }
+        function setMode(mode) {
+            if(mode==='live_conversation'){startLiveConversation();return;}
+            else if(isLiveModeActive) stopLiveConversation();
+            currentMode=mode;
+            Object.values(ui.modeBtns).forEach(b=>b.classList.remove('active'));
+            ui.imageUploadContainer.style.display='none';
+            const ph={chat:"Converse com o Androide Neural...",image:"Descreva a imagem a ser gerada...",visual_analysis:"Faca uma pergunta sobre a imagem...",video:"O que deseja pesquisar no YouTube?",deep_research:"Digite o topico para pesquisa profunda...",live_web:"Pesquisar na web em tempo real..."};
+            ui.modeBtns[mode].classList.add('active');
+            ui.userInput.placeholder=ph[mode]||ph.chat;
+            if(mode==='visual_analysis') ui.imageUploadContainer.style.display='block';
+        }
+
+        // ====== SPEECH ======
+        function initAudio(){try{audioContext=new(window.AudioContext||window.webkitAudioContext)();}catch(e){}}
+
+        async function speakResponse(aiResponse) {
+            setEmotion(aiResponse.emotion||'neutral');
+            if(!('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const u=new SpeechSynthesisUtterance(aiResponse.text);
+            u.lang='pt-BR'; u.rate=1.05; u.pitch=0.95;
+            const voices=window.speechSynthesis.getVoices();
+            const ptV=voices.find(v=>v.lang.startsWith('pt'))||voices[0];
+            if(ptV) u.voice=ptV;
+            isSpeaking=true; currentText=aiResponse.text; charIndex=0; speechStartTime=performance.now();
+            updateStatus('state','Falando');
+            if(speechAnimator) cancelAnimationFrame(speechAnimator);
+            speechAnimator=requestAnimationFrame(animateSpeech);
+            u.onend=()=>{isSpeaking=false;updateStatus('state','Online');if(isLiveModeActive&&recognition)recognition.start();};
+            u.onerror=()=>{isSpeaking=false;updateStatus('state','Online');};
+            window.speechSynthesis.speak(u);
+        }
+
+        function animateSpeech() {
+            if(!isSpeaking){targetViseme='silence';if(Math.abs(currentViseme.jaw-visemes.silence.jaw)<0.01){cancelAnimationFrame(speechAnimator);return;}}
+            else{
+                const t=(performance.now()-speechStartTime)/1000;
+                const ci=Math.floor(t*AVG_CHARS_PER_SECOND*speechRate);
+                if(ci<currentText.length&&ci>charIndex){charIndex=ci;targetViseme=charToVisemeMap[currentText[charIndex].toLowerCase()]||targetViseme;}
+            }
+            speechAnimator=requestAnimationFrame(animateSpeech);
+        }
+
+        // ====== PROCESS & RESPOND ======
+        async function processAndRespond(text) {
+            if(!text||(ui.sendBtn.disabled&&currentMode!=='live_conversation')) return;
+            ui.suggestedPrompts.innerHTML='';
+            if(currentMode!=='live_conversation'){addMessage(`> ${text}`,'user');ui.userInput.value='';}
+            ui.sendBtn.disabled=true; ui.micBtn.disabled=true;
+            const thinking=addMessage('<span class="loading-spinner"></span>Processando...','system','thinking');
+            setEmotion('thinking',true);
+            try{
+                switch(currentMode){
+                    case 'chat': case 'live_conversation': await handleChat(text); break;
+                    case 'image': await handleImage(text); break;
+                    case 'visual_analysis': await handleVision(text); break;
+                    case 'video': await handleVideo(text); break;
+                    case 'deep_research': await handleDeepResearch(text); break;
+                    case 'live_web': await handleWebSearch(text); break;
+                }
+            }catch(e){
+                console.error(e);
+                addMessage(`Erro: ${e.message}`,'system');
+                await speakResponse({text:"Ocorreu uma falha.",emotion:'sad'});
+            }finally{
+                if(thinking&&thinking.parentNode) thinking.remove();
+                if(currentMode!=='live_conversation'){ui.sendBtn.disabled=false;ui.micBtn.disabled=false;}
+                setEmotion(currentEmotion,false);
+            }
+        }
+
+        async function handleChat(text) {
+            conversationHistory.push({role:'user',content:text});
+            const data = await callChat(text, currentMode);
+            const msgDiv=addMessage('','bot');
+            msgDiv.innerHTML=DOMPurify.sanitize(marked.parse(data.text||''));
+            await speakResponse(data);
+            displaySuggestedPrompts(data.suggested_prompts);
+            conversationHistory.push({role:'model',content:data.text});
+            if(conversationHistory.length>20) conversationHistory.splice(0,2);
+        }
+
+        async function handleImage(text) {
+            const syn = await callSynthesizePrompt(text);
+            const data = await callImageGenerate(syn.prompt);
+            if(data.image) addImageMessage(data.image,'bot');
+            else throw new Error(data.error||'Falha na geracao');
+            await speakResponse({text:"Imagem gerada.",emotion:'neutral'});
+        }
+
+        async function handleVision(text) {
+            if(!uploadedImageBase64){addMessage("Carregue uma imagem primeiro.",'system');return;}
+            const data = await callVision(text, uploadedImageBase64);
+            const msgDiv=addMessage('','bot');
+            msgDiv.innerHTML=DOMPurify.sanitize(marked.parse(data.text||''));
+            await speakResponse({text:data.text,emotion:'thinking'});
+        }
+
+        async function handleVideo(text) {
+            const data = await callVideoSearch(text);
+            if(data.videoId){
+                ui.videoPanel.style.display='flex';
+                ui.videoThumbnail.src=`https://i.ytimg.com/vi/${data.videoId}/hqdefault.jpg`;
+                ui.videoTitle.textContent=data.title||'';
+                ui.videoOpenBtn.onclick=()=>window.open(`https://www.youtube.com/watch?v=${data.videoId}`,'_blank');
+                ui.videoThumbnailContainer.style.display='flex';
+                addMessage(`Encontrei: ${data.title}. ${data.summary||''}`,'bot');
+                await speakResponse({text:`Encontrei: ${data.title}`,emotion:'neutral'});
+            } else throw new Error("Video nao encontrado.");
+        }
+
+        async function handleDeepResearch(topic) {
+            addMessage('<span class="loading-spinner"></span>Coletando analises...','system');
+            const [a1,a2,a3] = await Promise.all([
+                callGenerate(`Analise concisa sobre "${topic}" de perspectiva analitica.`),
+                callGenerate(`Analise concisa sobre "${topic}" de perspectiva criativa.`),
+                callGenerate(`Analise concisa sobre "${topic}" de perspectiva critica.`),
+            ]);
+            addMessage('<span class="loading-spinner"></span>Sintetizando...','system');
+            const syn = await callGenerate(
+                `Sintetize estas 3 perspectivas sobre "${topic}" em uma resposta final abrangente:\n1. ${a1.text}\n2. ${a2.text}\n3. ${a3.text}`
+            );
+            const msgDiv=addMessage('','bot');
+            msgDiv.innerHTML=DOMPurify.sanitize(marked.parse(syn.text||''));
+            await speakResponse({text:syn.text,emotion:'thinking'});
+        }
+
+        async function handleWebSearch(text) {
+            const data = await callSearch(text);
+            const msgDiv=addMessage('','bot');
+            let html = DOMPurify.sanitize(marked.parse(data.text||''));
+            if(data.sources&&data.sources.length){
+                html+=`<div class="sources-container"><div class="sources-title">Fontes:</div><ul class="source-list">${data.sources.map(s=>`<li><a href="${s.uri}" target="_blank">${s.title}</a></li>`).join('')}</ul></div>`;
+            }
+            msgDiv.innerHTML=html;
+            await speakResponse({text:data.text,emotion:'thinking'});
+        }
+
+        // ====== LIVE CONVERSATION ======
+        function startLiveConversation() {
+            if(!recognition){addMessage('Voz nao suportada.','system');return;}
+            isLiveModeActive=true; currentMode='live_conversation';
+            Object.values(ui.modeBtns).forEach(b=>b.classList.remove('active'));
+            ui.modeBtns.live_conversation.classList.add('active');
+            ui.inputContainer.style.display='none';
+            ui.liveModeIndicator.style.display='flex';
+            ui.suggestedPrompts.style.display='none';
+            ui.voiceSelector.style.display='none';
+            recognition.continuous=true; recognition.interimResults=true;
+            recognition.start();
+            addMessage('Conversa ao Vivo ativada.','system');
+        }
+        function stopLiveConversation() {
+            if(!recognition) return;
+            isLiveModeActive=false; recognition.stop();
+            ui.inputContainer.style.display='flex';
+            ui.liveModeIndicator.style.display='none';
+            ui.suggestedPrompts.style.display='flex';
+            ui.voiceSelector.style.display='block';
+            setMode('chat');
+            addMessage('Conversa ao Vivo desativada.','system');
+        }
+
+        // ====== DRAGGING ======
+        function setupPanelDragging(header,panel) {
+            let dragging=false, ox, oy;
+            header.addEventListener('mousedown',e=>{
+                if(e.target.closest('.collapse-btn')) return;
+                dragging=true; ox=e.clientX-panel.offsetLeft; oy=e.clientY-panel.offsetTop;
+                const move=e2=>{if(!dragging)return;panel.style.left=Math.max(0,Math.min(e2.clientX-ox,window.innerWidth-panel.offsetWidth))+'px';panel.style.top=Math.max(0,Math.min(e2.clientY-oy,window.innerHeight-panel.offsetHeight))+'px';};
+                const up=()=>{dragging=false;document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);};
+                document.addEventListener('mousemove',move);
+                document.addEventListener('mouseup',up);
+            });
+        }
+
+        // ====== EVENT LISTENERS ======
+        function setupEvents() {
+            ui.sendBtn.addEventListener('click',()=>processAndRespond(ui.userInput.value));
+            ui.userInput.addEventListener('keydown',e=>{if(e.key==='Enter')processAndRespond(ui.userInput.value);});
+            Object.keys(ui.modeBtns).forEach(m=>ui.modeBtns[m].addEventListener('click',()=>setMode(m)));
+            ui.imageUploadInput.addEventListener('change',e=>{
+                const f=e.target.files[0];if(!f)return;
+                const r=new FileReader();
+                r.onload=ev=>{uploadedImageBase64=ev.target.result;ui.imagePreview.src=uploadedImageBase64;ui.imagePreview.style.display='inline-block';};
+                r.readAsDataURL(f);
+            });
+            ui.modalClose.addEventListener('click',()=>{ui.imageModal.style.display='none';});
+            ui.imageModal.addEventListener('click',e=>{if(e.target===ui.imageModal)ui.imageModal.style.display='none';});
+            ui.videoCloseBtn.addEventListener('click',()=>{ui.videoPanel.style.display='none';});
+            ui.dragRobotBtn.addEventListener('click',()=>{robotDragMode=!robotDragMode;ui.dragRobotBtn.classList.toggle('active',robotDragMode);controls.enabled=!robotDragMode;});
+            ui.chineseAnimationBtn.addEventListener('click',()=>{chineseAnimationMode=!chineseAnimationMode;ui.chineseAnimationBtn.classList.toggle('active',chineseAnimationMode);});
+            ui.faceTrackBtn.addEventListener('click',()=>{faceTrackingActive=!faceTrackingActive;ui.faceTrackBtn.classList.toggle('active',faceTrackingActive);if(!faceTrackingActive){eyeTargetX=0;eyeTargetY=0;}});
+            ui.chatHead.addEventListener('click',()=>{ui.chatContainer.classList.add('open');ui.chatHead.style.display='none';});
+            ui.chatCollapseBtn.addEventListener('click',()=>{ui.chatContainer.classList.remove('open');ui.chatHead.style.display='flex';});
+            ui.layoutDefaultBtn.addEventListener('click',()=>{ui.chatContainer.style.cssText='top:calc(100vh - 50vh - 20px);left:calc(100vw - 500px - 20px);width:500px;height:50vh;padding-top:30px;opacity:1;pointer-events:auto;transform:scale(1);';});
+            ui.layoutVerticalBtn.addEventListener('click',()=>{ui.chatContainer.style.cssText='top:50vh;left:0;width:100vw;height:50vh;padding-top:30px;opacity:1;pointer-events:auto;transform:scale(1);';});
+            ui.layoutHorizontalBtn.addEventListener('click',()=>{ui.chatContainer.style.cssText='top:0;left:50vw;width:50vw;height:100vh;padding-top:30px;opacity:1;pointer-events:auto;transform:scale(1);';});
+            ui.hangUpBtn.addEventListener('click',stopLiveConversation);
+
+            // Robot drag
+            ui.container.addEventListener('mousedown',e=>{
+                if(!robotDragMode||!androidGroup) return;
+                isDraggingRobot=true;
+                mouse.x=(e.clientX/window.innerWidth)*2-1; mouse.y=-(e.clientY/window.innerHeight)*2+1;
+                raycaster.setFromCamera(mouse,camera);
+                const ix=raycaster.intersectObject(androidGroup,true);
+                if(ix.length){dragPlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(dragPlane.normal),ix[0].point);const ip=new THREE.Vector3();raycaster.ray.intersectPlane(dragPlane,ip);dragOffset.copy(ip).sub(androidGroup.position);}
+            });
+            ui.container.addEventListener('mousemove',e=>{
+                if(!isDraggingRobot) return;
+                mouse.x=(e.clientX/window.innerWidth)*2-1; mouse.y=-(e.clientY/window.innerHeight)*2+1;
+                raycaster.setFromCamera(mouse,camera);
+                const ip=new THREE.Vector3(); raycaster.ray.intersectPlane(dragPlane,ip);
+                androidGroup.position.copy(ip.sub(dragOffset));
+            });
+            ui.container.addEventListener('mouseup',()=>{isDraggingRobot=false;});
+
+            window.addEventListener('resize',()=>{camera.aspect=ui.container.clientWidth/ui.container.clientHeight;camera.updateProjectionMatrix();renderer.setSize(ui.container.clientWidth,ui.container.clientHeight);});
+
+            // Speech recognition
+            const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+            if(SR){
+                recognition=new SR();
+                ui.micBtn.addEventListener('click',()=>{
+                    recognition.continuous=false; recognition.interimResults=false;
+                    ui.micBtn.classList.add('recording'); ui.micBtn.disabled=true;
+                    updateStatus('state','Ouvindo');
+                    recognition.start();
+                });
+                recognition.onresult=ev=>{
+                    if(currentMode==='live_conversation'){
+                        let interim='',final='';
+                        for(let i=ev.resultIndex;i<ev.results.length;i++){if(ev.results[i].isFinal)final+=ev.results[i][0].transcript;else interim+=ev.results[i][0].transcript;}
+                        ui.liveTranscript.textContent=interim;
+                        clearTimeout(silenceTimer);
+                        silenceTimer=setTimeout(()=>{if(final||interim){recognition.stop();addMessage(`> ${final||interim}`,'user');processAndRespond(final||interim);}},SILENCE_TIMEOUT);
+                    }else{
+                        const t=ev.results[0][0].transcript;
+                        ui.userInput.value=t; processAndRespond(t);
+                    }
+                };
+                recognition.onend=()=>{if(isLiveModeActive){if(!isSpeaking)recognition.start();}else{ui.micBtn.classList.remove('recording');ui.micBtn.disabled=false;}};
+                recognition.onerror=ev=>{if(ev.error!=='no-speech'&&isLiveModeActive)stopLiveConversation();ui.micBtn.classList.remove('recording');ui.micBtn.disabled=false;};
+            }else{ui.micBtn.style.display='none';ui.modeBtns.live_conversation.style.display='none';}
+
+            setupPanelDragging(ui.chatHeader, ui.chatContainer);
+            setupPanelDragging(ui.videoHeader, ui.videoPanel);
+            setupPanelDragging(ui.modePanelHeader, ui.modePanel);
+        }
+
+        // ====== INIT ======
+        function updateClock(){ui.clockPanel.textContent=new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'full',timeStyle:'medium'});}
+
+        async function main() {
+            ui.userInput.disabled=false; ui.micBtn.disabled=false; ui.sendBtn.disabled=false;
+            setupScene(); setupLighting(); createAdvancedAndroid(); animate();
+            initAudio();
+            // Voice selector
+            const vnames=['Orus','Puck','Charon','Kore','Zephyr'];
+            ui.voiceSelector.innerHTML=vnames.map(n=>`<option value="${n}">${n}</option>`).join('');
+            setupEvents();
+            updateClock(); setInterval(updateClock,1000);
+
+            // Health check
+            addMessage("Conectando ao backend...","system");
+            try{
+                const h=await fetch('/api/health');
+                const d=await h.json();
+                if(d.token_set) addMessage(`✅ Backend online! Modelo: ${d.models.chat}`,"system");
+                else addMessage("⚠️ Backend online mas HF_TOKEN nao configurado. Adicione como Space Secret.","system");
+            }catch(e){addMessage(`❌ Backend offline: ${e.message}`,"system");}
+
+            updateStatus('state','Online');
+        }
+
+        main();
+    </script>
+</body>
+</html>
