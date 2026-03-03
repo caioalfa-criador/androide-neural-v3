@@ -13,7 +13,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 HF_TOKEN = os.environ.get("HF_TOKEN", "")
-HF_API = "https://api-inference.huggingface.co"
+HF_API = "https://router.huggingface.co"
+HF_INFERENCE = "https://api-inference.huggingface.co"
 MODELS = {
     "chat": "Qwen/Qwen3-4B",
     "vision": "Qwen/Qwen2.5-VL-7B-Instruct",
@@ -181,7 +182,7 @@ async def api_image_generate(request: Request):
     try:
         body = await request.json()
         prompt = body.get("prompt", "")
-        url = f"{HF_API}/models/{MODELS['image']}"
+        url = f"{HF_INFERENCE}/models/{MODELS['image']}"
         async with httpx.AsyncClient(timeout=120.0) as client:
             for attempt in range(3):
                 resp = await client.post(
@@ -207,7 +208,7 @@ async def api_image_vision(request: Request):
         image_b64 = body.get("image", "")
         if "," in image_b64:
             image_b64 = image_b64.split(",")[1]
-        url = f"{HF_API}/models/{MODELS['vision']}"
+        url = f"{HF_INFERENCE}/models/{MODELS['vision']}"
         async with httpx.AsyncClient(timeout=60.0) as client:
             resp = await client.post(
                 url,
