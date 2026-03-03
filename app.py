@@ -18,7 +18,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 # --- CONFIGURAÇÃO E LOGGING SOTA ---
-# Formato de log estruturado para ambientes de produção (Kaggle/Enterprise)
 logging.basicConfig(
     level=logging.INFO, 
     format="%(asctime)s - [%(levelname)s] - %(name)s - %(message)s"
@@ -29,15 +28,15 @@ HF_TOKEN = os.environ.get("HF_TOKEN", "")
 HF_API = "https://router.huggingface.co"
 HF_INFERENCE = "https://api-inference.huggingface.co"
 
-# Dicionário de Modelos Atualizado (SOTA)
+# Dicionário de Modelos Atualizado para Máxima Compatibilidade e Estabilidade
 MODELS = {
-    # 32B garante o melhor balanço entre Raciocínio Profundo, JSON estrito e Baixa Latência
-    "chat": "Qwen/Qwen2.5-32B-Instruct", 
+    # Modelo 7B: Altamente capaz para JSON/Instruções e sempre disponível na API da HF
+    "chat": "Qwen/Qwen2.5-7B-Instruct", 
     "vision": "Qwen/Qwen2.5-VL-7B-Instruct",
     "image": "black-forest-labs/FLUX.1-schnell",
 }
 
-# --- LIFESPAN E CONNECTION POOLING (ALTA CONCORRÊNCIA) ---
+# --- LIFESPAN E CONNECTION POOLING ---
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Gerencia o ciclo de vida do pool de conexões HTTPX com Timeouts granulares."""
@@ -45,6 +44,7 @@ async def lifespan(app: FastAPI):
     # Timeout granular: 10s para conectar, 120s para o LLM gerar a resposta
     timeout = httpx.Timeout(120.0, connect=10.0)
     
+    # http2=True removido para garantir compatibilidade com o ambiente atual do container
     app.state.http_client = httpx.AsyncClient(
         timeout=timeout, 
         limits=limits
@@ -56,7 +56,6 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Androide Neural Backend Enterprise", lifespan=lifespan)
 
-# CORS permissivo (Ajustar allow_origins em ambiente de produção rigoroso)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -167,7 +166,7 @@ def extract_json(text: str) -> dict:
     except json.JSONDecodeError:
         pass
     
-    # Busca por blocos Markdown de código JSON (Regex corrigido e estável)
+    # Busca por blocos Markdown de código JSON
     m_code_block = re.search(r'`{3}(?:json)?\s*([\s\S]*?)`{3}', text)
     if m_code_block:
         try:
@@ -196,10 +195,11 @@ async def serve_index():
 
 @app.get("/api/health")
 async def health():
+    # Corrigido: A chave 'models' voltou ao nome original para não quebrar o frontend JS
     return {
         "status": "online",
         "token_set": bool(HF_TOKEN),
-        "models_configured": MODELS,
+        "models": MODELS,
         "server_time": datetime.now().isoformat(),
     }
 
@@ -213,7 +213,6 @@ async def api_chat(req: ChatRequest):
     )
     now = datetime.now().strftime("%A, %d de %B de %Y às %H:%M:%S")
     
-    # System prompt rigoroso para forçar a saída no padrão do frontend
     sys_prompt = (
         f"Você é um androide neural avançado. Data atual: {now}. "
         f"Personalidade: analítica, precisa, extremamente profissional e formal. {modo}\n"
@@ -229,7 +228,7 @@ async def api_chat(req: ChatRequest):
     messages.append({"role": "user", "content": req.text})
     
     try:
-        raw = await hf_chat(client, messages, temperature=0.6) # Temp ligeiramente menor para JSON mais determinístico
+        raw = await hf_chat(client, messages, temperature=0.6)
         parsed = extract_json(raw)
         return {
             "text": parsed.get("text", raw),
@@ -239,7 +238,7 @@ async def api_chat(req: ChatRequest):
     except HTTPException as he:
         logger.error(f"[CHAT ENDPOINT HTTP ERROR] {he.detail}")
         return JSONResponse(
-            content={"text": f"Ocorreu um erro na conexão com a infraestrutura Neural (HF): {he.detail}", "emotion": "sad", "suggested_prompts": []}, 
+            content={"text": f"Erro da Hugging Face: {he.detail}", "emotion": "sad", "suggested_prompts": []}, 
             status_code=he.status_code
         )
     except Exception as e:
@@ -254,7 +253,6 @@ async def api_search(req: SearchRequest):
     client = get_client()
     search_context, sources = "", []
     
-    # Headers para evitar bloqueio pelo DDG por falta de User-Agent
     ddg_headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AndroideNeural/1.0"}
     
     try:
@@ -328,7 +326,6 @@ async def api_image_generate(req: ImageGenerateRequest):
 @app.post("/api/image/vision")
 async def api_image_vision(req: ImageVisionRequest):
     client = get_client()
-    # Limpa o cabeçalho base64 caso tenha sido enviado pelo frontend
     image_b64 = req.image.split(",")[1] if "," in req.image else req.image
     url = f"{HF_INFERENCE}/models/{MODELS['vision']}"
     headers = {"Authorization": f"Bearer {HF_TOKEN}"}
@@ -344,7 +341,6 @@ async def api_image_vision(req: ImageVisionRequest):
             
         data = resp.json()
         
-        # Tratamento SOTA para os diferentes formatos de retorno da Inference API
         if isinstance(data, str):
             text_result = data
         elif isinstance(data, list) and data:
@@ -384,7 +380,6 @@ async def api_synthesize_prompt(req: SynthesizePromptRequest):
         return {"prompt": parsed.get("prompt", req.text)}
     except Exception as e:
         logger.error(f"[PROMPT SYNTH ERROR] Falha na síntese: {e}")
-        # Retorna o texto original como fallback para não quebrar o fluxo do usuário
         return {"prompt": req.text}
 
 @app.post("/api/video-search")
@@ -395,7 +390,7 @@ async def api_video_search(req: VideoSearchRequest):
         {"role": "user", "content": req.text},
     ]
     try:
-        raw = await hf_chat(client, messages, temperature=0.3) # Baixa temperatura para extração de dados
+        raw = await hf_chat(client, messages, temperature=0.3) 
         return extract_json(raw)
     except HTTPException as he:
         raise he
@@ -407,8 +402,6 @@ if static_dir.exists():
 
 if __name__ == "__main__":
     import uvicorn
-    # Log_level 'info' é essencial em produção para monitorar o connection pool
     uvicorn.run(app, host="0.0.0.0", port=7860, log_level="info")
-
 
 
