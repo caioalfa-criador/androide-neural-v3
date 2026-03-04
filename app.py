@@ -3,7 +3,7 @@ import json
 import asyncio
 import logging
 import urllib.parse
-from html.parser import HTMLParser
+import re  # AQUI ESTÁ A CORREÇÃO CRÍTICA (Expressões Regulares)
 from typing import List, Dict, Any, Optional
 from pathlib import Path
 from contextlib import asynccontextmanager
@@ -110,7 +110,7 @@ async def call_hf_chat(client: httpx.AsyncClient, messages: List[Dict[str, str]]
     raise Exception("Falha após múltiplas retentativas (Modelo demorou muito para iniciar).")
 
 async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, Any]:
-    """Scraper assíncrono do DuckDuckGo HTML com Regex (Versão validada pelo SOTA)."""
+    """Scraper assíncrono do DuckDuckGo HTML com Regex (Versão validada e restabelecida)."""
     url = "https://html.duckduckgo.com/html/"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -131,7 +131,7 @@ async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, 
         results = []
         snippets_text = []
         
-        # Encontra blocos de resultados usando a Regex exata que funcionava na sua versão anterior
+        # Encontra blocos de resultados usando a Regex SOTA
         blocks = re.findall(r'<div class="result results_links_deep highlight_d.*?>(.*?)</div>\s*</td>', html, re.DOTALL | re.IGNORECASE)
         
         for block in blocks[:5]:
@@ -143,8 +143,8 @@ async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, 
                 raw_title = re.sub(r'<[^>]+>', '', title_match.group(1)).strip()
                 raw_link = link_match.group(1)
                 
+                # Desofusca link do DDG
                 if 'uddg=' in raw_link:
-                    import urllib.parse
                     parsed = urllib.parse.parse_qs(urllib.parse.urlparse(raw_link).query)
                     if 'uddg' in parsed:
                         raw_link = parsed['uddg'][0]
@@ -175,6 +175,7 @@ async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, 
 
 @app.get("/")
 async def serve_frontend():
+    """Serve a interface principal (index.html) diretamente da pasta static."""
     static_dir = Path(__file__).parent / "static"
     index_path = static_dir / "index.html"
     
@@ -191,10 +192,12 @@ if static_dir_path.exists():
 
 @app.get("/api/health")
 async def health_check():
+    """Endpoint de aferição de link SOTA chamado pelo frontend."""
     return {"status": "online", "models": MODELS}
 
 @app.post("/api/chat")
 async def api_chat(request: Request, body: ChatRequest):
+    """Lida com as requisições de conversação primária."""
     client = request.app.state.http_client
     
     formatted_messages = [
@@ -250,7 +253,6 @@ async def api_search(request: Request, body: SearchRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-# Fallback final de Inicialização via CLI (para quem usa `python app.py`)
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("app:app", host="0.0.0.0", port=8000, log_level="info", reload=True)
