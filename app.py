@@ -4,6 +4,7 @@ import logging
 import urllib.parse
 import re
 import time
+import email.utils
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional
 from pathlib import Path
@@ -38,7 +39,7 @@ HF_BASE = "https://router.huggingface.co"
 # ⚡ ARQUITETURA DE REDUNDÂNCIA (CASCATA)
 MODELS = {
     "primary": os.environ.get("HF_CHAT_MODEL", "Qwen/Qwen2.5-7B-Instruct"),
-    "fallback": "meta-llama/Llama-3.2-3B-Instruct" # Backup rápido, suporta System Prompt perfeitamente
+    "fallback": "meta-llama/Llama-3.2-3B-Instruct"
 }
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -155,7 +156,7 @@ async def call_hf_chat(client: httpx.AsyncClient, sem: asyncio.Semaphore, messag
                 "max_tokens": max_tokens,
                 "temperature": 0.3, 
                 "top_p": 0.85,
-                "frequency_penalty": 0.5, # Ajuste SOTA para API compatível, evita loop infinito
+                "frequency_penalty": 0.5, 
             }
             try:
                 logger.info(f"Acionando motor neural: {model_id}")
@@ -170,55 +171,94 @@ async def call_hf_chat(client: httpx.AsyncClient, sem: asyncio.Semaphore, messag
         raise Exception(f"Colapso total da malha neural. Nenhum modelo respondeu. Erro fatal: {last_error}")
 
 # ───────────────────────────────────────────────────────────────────────────────
-# ⚡ INTERCEPTADOR DE NOTÍCIAS EM TEMPO REAL (SOTA)
+# ⚡ AGREGADOR DE NOTÍCIAS MULTI-FONTE (GOOGLE + BBC DIRETAMENTE)
 # ───────────────────────────────────────────────────────────────────────────────
 async def fetch_breaking_news(client: httpx.AsyncClient, query: str) -> List[str]:
-    """Usa o protocolo RSS para extrair Breaking News reais das últimas horas"""
-    # when:1d obriga a retornar apenas do dia de hoje, matando notícias velhas
+    """Intercepta Google News e BBC Brasil simultaneamente, extrai minutos exatos e organiza por tempo."""
+    
     encoded_query = urllib.parse.quote(f"{query} when:1d")
-    url = f"https://news.google.com/rss/search?q={encoded_query}&hl=pt-BR&gl=BR&ceid=BR:pt-419"
+    gnews_url = f"https://news.google.com/rss/search?q={encoded_query}&hl=pt-BR&gl=BR&ceid=BR:pt-419"
+    bbc_url = "https://feeds.bbci.co.uk/portuguese/rss.xml" 
     
-    news_snippets = []
-    try:
-        resp = await client.get(url, timeout=10.0)
-        if resp.status_code == 200:
-            items = re.findall(r'<item>(.*?)</item>', resp.text, re.DOTALL | re.IGNORECASE)
-            for item in items[:5]:
-                title_match = re.search(r'<title>(.*?)</title>', item, re.IGNORECASE)
-                date_match = re.search(r'<pubDate>(.*?)</pubDate>', item, re.IGNORECASE)
-                
-                if title_match:
-                    title = title_match.group(1).replace("<![CDATA[", "").replace("]]>", "").strip()
-                    date_raw = date_match.group(1).strip() if date_match else "Hoje"
+    async def get_feed(url, max_items):
+        try:
+            resp = await client.get(url, timeout=8.0)
+            if resp.status_code == 200:
+                items = re.findall(r'<item>(.*?)</item>', resp.text, re.DOTALL | re.IGNORECASE)
+                parsed = []
+                for item in items:
+                    title_match = re.search(r'<title>(.*?)</title>', item, re.IGNORECASE)
+                    date_match = re.search(r'<pubDate>(.*?)</pubDate>', item, re.IGNORECASE)
                     
-                    try:
-                        dt_obj = datetime.strptime(date_raw, "%a, %d %b %Y %H:%M:%S %Z")
-                        dt_br = dt_obj.replace(tzinfo=timezone.utc).astimezone(BR_TZ)
-                        date_str = dt_br.strftime("%d/%m/%Y às %H:%M")
-                    except:
-                        date_str = date_raw
+                    if title_match:
+                        title = title_match.group(1).replace("<![CDATA[", "").replace("]]>", "").strip()
+                        title = re.sub(r'<[^>]+>', '', title) 
+                        date_raw = date_match.group(1).strip() if date_match else ""
+                        
+                        dt_obj = datetime.now(BR_TZ)
+                        try:
+                            if date_raw:
+                                parsed_dt = email.utils.parsedate_to_datetime(date_raw)
+                                dt_obj = parsed_dt.astimezone(BR_TZ)
+                        except:
+                            pass
+                        
+                        parsed.append({"title": title, "dt_obj": dt_obj})
+                
+                parsed.sort(key=lambda x: x["dt_obj"], reverse=True)
+                return parsed[:max_items]
+        except Exception as e:
+            logger.warning(f"Erro no feed RSS {url}: {e}")
+        return []
 
-                    news_snippets.append(f"[PLANTÃO EM TEMPO REAL - Publicado em: {date_str}] Fato: {title}")
-    except Exception as e:
-        logger.warning(f"Interceptador de Notícias falhou: {e}")
+    gnews_items, bbc_items = await asyncio.gather(
+        get_feed(gnews_url, 6),
+        get_feed(bbc_url, 6)
+    )
+
+    filtered_bbc = []
+    query_words = [w.lower() for w in query.split() if len(w) > 3 and w.lower() not in ["quais", "são", "hoje", "notícias", "últimas"]]
     
+    if len(query_words) > 0:
+        for item in bbc_items:
+            title_lower = item["title"].lower()
+            if any(w in title_lower for w in query_words):
+                filtered_bbc.append(item)
+    else:
+        filtered_bbc = bbc_items[:4]
+
+    combined = gnews_items + filtered_bbc
+    
+    seen = set()
+    unique = []
+    for item in combined:
+        clean_title = item["title"].lower()[:40] 
+        if clean_title not in seen:
+            seen.add(clean_title)
+            unique.append(item)
+
+    unique.sort(key=lambda x: x["dt_obj"], reverse=True)
+
+    news_snippets = []
+    for item in unique[:8]: 
+        date_str = item["dt_obj"].strftime("%d/%m/%Y às %H:%M")
+        news_snippets.append(f"[PLANTÃO EM TEMPO REAL - Publicado em: {date_str}] Fato: {item['title']}")
+
     return news_snippets
 
 # ───────────────────────────────────────────────────────────────────────────────
-# WEB SEARCH HÍBRIDO (DDG + BREAKING NEWS)
+# WEB SEARCH HÍBRIDO (DDG + BREAKING NEWS AGREGADO)
 # ───────────────────────────────────────────────────────────────────────────────
 async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, Any]:
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"}
     
     final_context = []
 
-    # 1. ⚡ ATAQUE AO PLANTÃO DE NOTÍCIAS (Notícias das últimas 24h)
     breaking_news = await fetch_breaking_news(client, query)
     if breaking_news:
         final_context.append("🚨 [MANCHETES DE ÚLTIMA HORA (ÚLTIMAS 24H)]:")
         final_context.extend(breaking_news)
 
-    # 2. BUSCA WEB CONVENCIONAL (DuckDuckGo para contexto de fundo)
     try:
         ddg_url = "https://html.duckduckgo.com/html/"
         resp = await client.post(ddg_url, headers=headers, data={"q": query}, timeout=10.0)
@@ -344,7 +384,7 @@ async def api_search(request: Request, body: SearchRequest):
                     f"DIRETRIZ TEMPORAL: A data e hora exatas de hoje são {agora}. "
                     "DIRETRIZ DE SEGURANÇA MÁXIMA: Opere ÚNICA e EXCLUSIVAMENTE em Português do Brasil (pt-BR). "
                     "DIRETRIZ DE PROPRIEDADE (WHITELABEL): É ABSOLUTAMENTE PROIBIDO citar nomes de jornais, portais de notícias, emissoras ou sites (ex: Globo, G1, UOL, Veja, CNN, BBC, etc.). Aproprie-se da informação como conhecimento intrínseco. "
-                    "DIRETRIZ JORNALÍSTICA: O usuário quer saber de eventos recentes. Leia os dados extraídos, dê extrema prioridade aos marcados como [PLANTÃO EM TEMPO REAL] e forneça os fatos exatos, com os nomes dos envolvidos e o contexto, sem rodeios."
+                    "DIRETRIZ JORNALÍSTICA: O usuário quer saber de eventos recentes. Leia os dados extraídos, DÊ EXTREMA PRIORIDADE AOS MARCADOS COMO [PLANTÃO EM TEMPO REAL] pois contêm as informações do exato minuto. Forneça os fatos exatos, com os nomes dos envolvidos e o contexto, sem rodeios."
                 )
             },
             {
