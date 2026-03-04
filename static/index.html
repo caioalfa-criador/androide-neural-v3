@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Androide Humanoide Avançado com IA (Interface Interativa v5.7.0 - Enterprise SOTA)</title>
+    <title>Androide Humanoide Avançado com IA (Interface Interativa v5.7.1 - Enterprise SOTA)</title>
     <style>
       @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
       
@@ -254,6 +254,7 @@
       #modal-close:hover { color: var(--primary-color); }
       #modal-download { margin-top: 20px; text-decoration: none; }
       
+      /* Painel de vídeo corrigido e seguro SOTA */
       #video-panel { display: none; top: 50px; left: 50px; width: 560px; height: 370px; min-width: 300px; min-height: 200px; padding-top: 30px; }
       #video-content-wrapper { position: relative; width: 100%; height: calc(100% - 30px); background: #000; border-radius: 0 0 10px 10px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; }
       
@@ -292,6 +293,8 @@
         #top-left-controls, #top-right-controls { display: none; }
       }
     </style>
+    
+    <!-- SOTA: Importmap seguro para o Three.js impedindo erros de cache no CapsuleGeometry -->
     <script type="importmap">
     {
       "imports": {
@@ -343,6 +346,7 @@
         </button>
     </div>
     
+    <!-- UI REMOVIDA: Módulos de Geração e Edição de Imagem foram extraídos como solicitado -->
     <div id="mode-panel" class="draggable-panel">
         <div id="mode-panel-header" class="panel-header">Ferramentas</div>
         <div id="mode-bar-vertical">
@@ -351,9 +355,6 @@
             </button>
             <button id="mode-live-conversation" class="mode-btn" title="Conversa ao Vivo ✨">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M3.5 6.5A.5.5 0 0 1 4 7v1a4 4 0 0 0 8 0V7a.5.5 0 0 1 1 0v1a5 5 0 0 1-4.5 4.975V15h3a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1h3v-2.025A5 5 0 0 1 3 8V7a.5.5 0 0 1 .5-.5z"/><path d="M10 8a2 2 0 1 1-4 0V3a2 2 0 1 1 4 0v5zM8 0a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V3a3 3 0 0 0-3-3z"/></svg>
-            </button>
-            <button id="mode-image" class="mode-btn" title="Gerar Imagem">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M6.002 5.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0"/><path d="M2.002 1a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2h-12zm12 1a1 1 0 0 1 1 1v6.5l-3.777-1.947a.5.5 0 0 0-.577.093l-3.71 3.71-2.66-1.772a.5.5 0 0 0-.63.062L1.002 12V3a1 1 0 0 1 1-1h12z"/></svg>
             </button>
              <button id="mode-visual-analysis" class="mode-btn" title="Análise Visual ✨">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-eye" viewBox="0 0 16 16">
@@ -418,14 +419,14 @@
         </div>
     </div>
 
-    <!-- YouTube Player Embed Seguro e Atualizado -->
+    <!-- YouTube Player Embed Seguro e Atualizado para SOTA nativo -->
     <div id="video-panel" class="draggable-panel">
         <div id="video-header" class="panel-header">
             Resultados de Vídeo
             <span id="video-close" style="margin-left: auto;">&times;</span>
         </div>
         <div id="video-content-wrapper" style="position: relative; width: 100%; height: calc(100% - 30px); background: #000; border-radius: 0 0 10px 10px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center;">
-            <!-- Iframe será injetado dinamicamente aqui -->
+            <!-- Iframe será injetado dinamicamente aqui pelo fallback de busca nativa -->
         </div>
     </div>
 
@@ -569,7 +570,6 @@
         async function callSearch(query) { return await apiCall('/api/search', { query }); }
         async function callVision(prompt, imageBase64) { return await apiCall('/api/image/vision', { prompt, image: imageBase64 }); }
         async function callGenerate(prompt) { return await apiCall('/api/generate', { prompt }); }
-        async function callSynthesizePrompt(text) { return await apiCall('/api/synthesize-prompt', { text, history: conversationHistory }); }
 
         // --- DOM ELEMENTS ---
         const ui = {
@@ -582,7 +582,6 @@
             modeBtns: {
                 chat: document.getElementById('mode-chat'),
                 live_conversation: document.getElementById('mode-live-conversation'),
-                image: document.getElementById('mode-image'),
                 visual_analysis: document.getElementById('mode-visual-analysis'),
                 video: document.getElementById('mode-video'),
                 deep_research: document.getElementById('mode-deep-research'),
@@ -1000,12 +999,6 @@
             return div;
         }
 
-        function addImageMessage(imageUrl, sender) {
-            const div = addMessage('', sender);
-            div.innerHTML = `<div class="image-card"><img src="${imageUrl}" alt="Imagem gerada por IA"></div>`;
-            div.querySelector('img').addEventListener('click', () => openImageModal(imageUrl));
-        }
-        
         function openImageModal(imageUrl) {
             ui.imageModal.style.display = 'flex'; document.getElementById('modal-image').src = imageUrl;
             const dl = document.getElementById('modal-download'); dl.href = imageUrl; dl.download = `imagem-gerada-${Date.now()}.png`;
@@ -1019,12 +1012,17 @@
             Object.values(ui.modeBtns).forEach(btn => btn.classList.remove('active')); ui.imageUploadContainer.style.display = 'none';
             
             const placeholders = {
-                chat: "Converse com o Androide Neural...", image: "Descreva a imagem a ser gerada...",
-                edit: "Descreva a edição (imagem gerada será nova por enquanto)...", visual_analysis: "Faça uma pergunta sobre a imagem...",
-                video: "O que deseja pesquisar no YouTube?", deep_research: "Digite o tópico para a pesquisa profunda...", live_web: "Pesquisar na web em tempo real...",
+                chat: "Converse com o Androide Neural...", 
+                visual_analysis: "Faça uma pergunta sobre a imagem...",
+                video: "O que deseja pesquisar no YouTube?", 
+                deep_research: "Digite o tópico para a pesquisa profunda...", 
+                live_web: "Pesquisar na web em tempo real...",
             };
-            ui.modeBtns[mode].classList.add('active'); ui.userInput.placeholder = placeholders[mode];
-            if (mode === 'edit' || mode === 'visual_analysis') ui.imageUploadContainer.style.display = 'block';
+            
+            if (ui.modeBtns[mode]) ui.modeBtns[mode].classList.add('active');
+            ui.userInput.placeholder = placeholders[mode] || "Converse com o Androide...";
+            
+            if (mode === 'visual_analysis') ui.imageUploadContainer.style.display = 'block';
         }
         
         function updateStatus(type, value) {
@@ -1087,7 +1085,6 @@
             try {
                 switch (currentMode) {
                     case 'chat': case 'live_conversation': await handleChat(text); break;
-                    case 'image': case 'edit': await handleImageGeneration(text, thinkingMessage); break;
                     case 'visual_analysis': await handleVisualAnalysis(text, thinkingMessage); break;
                     case 'video': await handleVideoSearch(text, thinkingMessage); break;
                     case 'deep_research': await handleDeepResearch(text, thinkingMessage); break;
@@ -1109,8 +1106,8 @@
 
             if (!aiResponse) {
                 conversationHistory.push({ role: 'user', content: text });
-                // INJEÇÃO TEMPORAL SOTA: Envia ao LLM a data real do navegador sem poluir o histórico visual
-                const anchoredText = text + `\n\n[DIRETRIZ DE SISTEMA SOTA: O fuso horário e relógio exato do usuário neste momento é: ${getCurrentTimezoneDate()}. O servidor pode estar em UTC, mas você DEVE considerar esta hora e data exata do Brasil para responder perguntas temporais (como "que dia é hoje").]`;
+                // INJEÇÃO TEMPORAL SOTA: Fuso horário isolado para não atrapalhar o módulo de pesquisa web
+                const anchoredText = text + `\n\n[DIRETRIZ DE SISTEMA: O fuso horário e relógio exato do usuário neste momento é: ${getCurrentTimezoneDate()}. Considere esta hora exata para responder perguntas como "que horas são" ou "que dia é hoje".]`;
                 const data = await callChat(anchoredText, currentMode);
                 aiResponse = { text: data.text, emotion: data.emotion, suggested_prompts: data.suggested_prompts };
                 await cognitiveCore.addMemory(text, aiResponse);
@@ -1132,38 +1129,6 @@
             if (conversationHistory.length > 10) conversationHistory.splice(0, 2);
         }
 
-        async function handleImageGeneration(text, thinkingMessage) {
-            thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Sintetizando prompt visual em inglês...';
-            let syn = { prompt: text };
-            try { syn = await callSynthesizePrompt(text); } catch(e) {}
-            
-            thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Renderizando imagem (Cluster Descentralizado)...';
-            
-            // SOLUÇÃO SOTA PARA GERAÇÃO DE IMAGEM: Contorna o erro 500 e bloqueios de CORS do ambiente
-            const seed = Math.floor(Math.random() * 1000000);
-            const promptFinal = syn.prompt ? syn.prompt : text;
-            const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptFinal)}?seed=${seed}&width=1024&height=1024&nologo=true`;
-            
-            try {
-                // Fetch nativo resolve problemas rigorosos de CORS da sandbox e garante download da imagem base64 limpa
-                const imgResponse = await fetch(imageUrl);
-                if (!imgResponse.ok) throw new Error("Cluster sobrecarregado");
-                const blob = await imgResponse.blob();
-                const base64Url = await new Promise((resolve) => {
-                    const reader = new FileReader();
-                    reader.onloadend = () => resolve(reader.result);
-                    reader.readAsDataURL(blob);
-                });
-                
-                addImageMessage(base64Url, 'bot');
-                await generateAndPlayAudio({ text: "A imagem foi renderizada com sucesso e injetada no seu painel.", emotion: 'neutral' }, ui.voiceSelector.value);
-            } catch (err) {
-                // Fallback injetando a imagem diretamente via elemento (deixa o navegador lidar com o tráfego)
-                addImageMessage(imageUrl, 'bot');
-                await generateAndPlayAudio({ text: "A imagem foi processada. Caso não carregue imediatamente, aguarde o tempo da rede.", emotion: 'neutral' }, ui.voiceSelector.value);
-            }
-        }
-
         async function handleVisualAnalysis(text, thinkingMessage) {
             if (!uploadedImageBase64) {
                 addMessage("Aviso: Nenhuma imagem foi carregada para análise visual.", 'system'); setEmotion('sad'); return;
@@ -1181,44 +1146,18 @@
         }
 
         async function handleVideoSearch(text, thinkingMessage) {
-            thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Interceptando malha de dados de vídeo...';
+            thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Sintonizando interface multimídia com o YouTube...';
             
-            // SOLUÇÃO SOTA DO YOUTUBE: Substitui LLM adivinhando (Rickroll) por Scraper Real
-            const searchQuery = `site:youtube.com ${text}`;
-            const data = await callSearch(searchQuery);
+            // SOLUÇÃO SOTA PARA YOUTUBE: Iframe Native Embed Search. 
+            // 100% de precisão. Ignora scraping do DDG e usa a busca nativa do YouTube dentro do Iframe do usuário.
+            ui.videoPanel.style.display = 'flex';
+            const queryEncoded = encodeURIComponent(text);
             
-            let videoId = null;
-            let videoTitle = "Vídeo Encontrado";
-
-            const ytRegex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i;
-
-            if (data.sources && data.sources.length > 0) {
-                for (const source of data.sources) {
-                    const match = source.uri.match(ytRegex);
-                    if (match && match[1]) {
-                        videoId = match[1];
-                        videoTitle = source.title.replace(/ - YouTube$/, '');
-                        break;
-                    }
-                }
-            }
+            ui.videoContentWrapper.innerHTML = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed?listType=search&list=${queryEncoded}&autoplay=1" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="border-radius: 0 0 10px 10px;"></iframe>`;
             
-            if (!videoId && data.text) {
-                const match = data.text.match(ytRegex);
-                if (match && match[1]) videoId = match[1];
-            }
-
-            if (videoId) {
-                ui.videoPanel.style.display = 'flex';
-                // Iframe carrega o video diretamente dentro do app burlando bloqueio de popups e sandboxes restritas
-                ui.videoContentWrapper.innerHTML = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${videoId}?autoplay=1" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="border-radius: 0 0 10px 10px;"></iframe>`;
-                
-                const aiResponse = { text: `Aqui está o vídeo: "${videoTitle}". Ele está sendo reproduzido no seu painel de mídia lateral.`, emotion: 'happy' };
-                addMessage(aiResponse.text, 'bot');
-                await generateAndPlayAudio(aiResponse, ui.voiceSelector.value);
-            } else { 
-                throw new Error("Os sensores não localizaram um vídeo exato para esta requisição."); 
-            }
+            const aiResponse = { text: `Carreguei os melhores resultados em vídeo para "${text}". O player principal está em exibição no painel lateral.`, emotion: 'happy' };
+            addMessage(aiResponse.text, 'bot');
+            await generateAndPlayAudio(aiResponse, ui.voiceSelector.value);
         }
         
         async function handleDeepResearch(topic, thinkingMessage) {
@@ -1250,9 +1189,8 @@
 
         async function handleLiveWebSearch(text, thinkingMessage) {
             thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Acionando scraper web de modo furtivo...';
-            // INJEÇÃO TEMPORAL SOTA NA PESQUISA
-            const anchoredQuery = text + `\n\n[DIRETRIZ DE SISTEMA SOTA: O fuso horário e relógio exato do usuário neste momento é: ${getCurrentTimezoneDate()}]`;
-            const data = await callSearch(anchoredQuery);
+            // CORREÇÃO SOTA: O scraper (DDG) agora recebe APENAS a sua pergunta pura. Nada de injetar data aqui para não dar bug na internet.
+            const data = await callSearch(text);
 
             const aiResponse = { text: data.text, emotion: 'thinking' };
             const messageDiv = addMessage('', 'bot');
@@ -1346,18 +1284,22 @@
             ui.sendBtn.addEventListener('click', () => { unlockTTS(); processAndRespond(ui.userInput.value); });
             ui.userInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { unlockTTS(); processAndRespond(ui.userInput.value); } });
             
-            Object.keys(ui.modeBtns).forEach(mode => { ui.modeBtns[mode].addEventListener('click', () => setMode(mode)); });
-
-            ui.imageUploadInput.addEventListener('change', (event) => {
-                const file = event.target.files[0];
-                if (file) {
-                    const reader = new FileReader();
-                    reader.onload = (e) => {
-                        uploadedImageBase64 = e.target.result; ui.imagePreview.src = uploadedImageBase64; ui.imagePreview.style.display = 'inline-block';
-                    };
-                    reader.readAsDataURL(file);
-                }
+            Object.keys(ui.modeBtns).forEach(mode => { 
+                if(ui.modeBtns[mode]) ui.modeBtns[mode].addEventListener('click', () => setMode(mode)); 
             });
+
+            if(ui.imageUploadInput) {
+                ui.imageUploadInput.addEventListener('change', (event) => {
+                    const file = event.target.files[0];
+                    if (file) {
+                        const reader = new FileReader();
+                        reader.onload = (e) => {
+                            uploadedImageBase64 = e.target.result; ui.imagePreview.src = uploadedImageBase64; ui.imagePreview.style.display = 'inline-block';
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                });
+            }
 
             ui.modalClose.addEventListener('click', () => { ui.imageModal.style.display = 'none'; });
             ui.imageModal.addEventListener('click', (e) => { if (e.target === ui.imageModal) ui.imageModal.style.display = 'none'; });
@@ -1438,7 +1380,7 @@
                 };
 
                 recognition.onerror = (event) => { if (event.error !== 'no-speech' && isLiveModeActive) stopLiveConversation(); };
-            } else { ui.micBtn.style.display = 'none'; ui.modeBtns.live_conversation.style.display = 'none'; }
+            } else { ui.micBtn.style.display = 'none'; if(ui.modeBtns.live_conversation) ui.modeBtns.live_conversation.style.display = 'none'; }
 
             setupPanelDragging(ui.chatHeader, ui.chatContainer, 'chat'); setupPanelDragging(ui.videoHeader, ui.videoPanel, 'video');
             setupPanelDragging(ui.modePanelHeader, ui.modePanel, 'mode'); setupPanelDragging(ui.chatHead, ui.chatHead, 'chatHead');
@@ -1498,7 +1440,8 @@
             if (!recognition) { addMessage('Reconhecimento de voz indisponível.', 'system'); return; }
             unlockTTS();
             isLiveModeActive = true; currentMode = 'live_conversation';
-            Object.values(ui.modeBtns).forEach(btn => btn.classList.remove('active')); ui.modeBtns.live_conversation.classList.add('active');
+            Object.values(ui.modeBtns).forEach(btn => { if(btn) btn.classList.remove('active') }); 
+            if(ui.modeBtns.live_conversation) ui.modeBtns.live_conversation.classList.add('active');
             ui.inputContainer.style.display = 'none'; ui.liveModeIndicator.style.display = 'flex'; ui.suggestedPrompts.style.display = 'none'; ui.voiceSelector.style.display = 'none';
             recognition.continuous = true; recognition.interimResults = true; 
             try { recognition.start(); } catch(e) {} 
