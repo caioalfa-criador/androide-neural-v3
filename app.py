@@ -70,53 +70,6 @@ class SearchRequest(BaseModel):
 class GenerateRequest(BaseModel):
     prompt: str = Field(..., min_length=1)
 
-# --- PARSER ESTRUTURAL SOTA PARA BUSCA WEB ---
-class DDGLiteParser(HTMLParser):
-    """
-    Parser semântico que blinda o sistema contra alterações visuais no DOM do provedor de busca.
-    Ignora regex frágil e opera sobre a árvore AST nativa do Python.
-    """
-    def __init__(self):
-        super().__init__()
-        self.results = []
-        self.current_item = None
-        self.in_title = False
-        self.in_snippet = False
-        self.capture_text = []
-
-    def handle_starttag(self, tag, attrs):
-        attrs_dict = dict(attrs)
-        # Identifica a âncora principal de um resultado blindado pela chave 'uddg='
-        if tag == 'a' and 'href' in attrs_dict:
-            href = attrs_dict['href']
-            if 'uddg=' in href:
-                parsed = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
-                clean_href = parsed.get('uddg', [href])[0]
-                self.current_item = {'uri': clean_href, 'title': '', 'snippet': ''}
-                self.in_title = True
-                self.capture_text = []
-        # Identifica a célula da tabela que guarda a descrição
-        elif tag == 'td' and attrs_dict.get('class') == 'result-snippet':
-            if self.current_item is not None:
-                self.in_snippet = True
-                self.capture_text = []
-
-    def handle_data(self, data):
-        if self.in_title or self.in_snippet:
-            self.capture_text.append(data)
-
-    def handle_endtag(self, tag):
-        if tag == 'a' and self.in_title:
-            if self.current_item is not None:
-                self.current_item['title'] = "".join(self.capture_text).strip()
-            self.in_title = False
-        elif tag == 'td' and self.in_snippet:
-            if self.current_item is not None:
-                self.current_item['snippet'] = "".join(self.capture_text).strip()
-                self.results.append(self.current_item)
-                self.current_item = None # Reseta o buffer após extrair o snippet atrelado ao título
-            self.in_snippet = False
-
 # --- FUNÇÕES CORE DA IA ---
 async def call_hf_chat(client: httpx.AsyncClient, messages: List[Dict[str, str]], max_tokens: int = 1024) -> str:
     """Chama a API de Inferência da Hugging Face."""
@@ -157,35 +110,57 @@ async def call_hf_chat(client: httpx.AsyncClient, messages: List[Dict[str, str]]
     raise Exception("Falha após múltiplas retentativas (Modelo demorou muito para iniciar).")
 
 async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, Any]:
-    """Scraper com Parser AST SOTA para máxima resiliência anti-bot."""
-    url = "https://lite.duckduckgo.com/lite/"
+    """Scraper assíncrono do DuckDuckGo HTML com Regex (Versão validada pelo SOTA)."""
+    url = "https://html.duckduckgo.com/html/"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
         "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
-        "Content-Type": "application/x-www-form-urlencoded",
-        "Origin": "https://lite.duckduckgo.com",
-        "Referer": "https://lite.duckduckgo.com/"
+        "Referer": "https://duckduckgo.com/",
+        "Sec-Fetch-Dest": "document",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "same-origin"
     }
     data = {"q": query}
     
     try:
         response = await client.post(url, headers=headers, data=data, timeout=15.0)
         response.raise_for_status()
+        html = response.text
         
-        parser = DDGLiteParser()
-        parser.feed(response.text)
+        results = []
+        snippets_text = []
         
-        # Limita aos 5 melhores resultados absolutos para preservar contexto do LLM
-        top_results = parser.results[:5]
+        # Encontra blocos de resultados usando a Regex exata que funcionava na sua versão anterior
+        blocks = re.findall(r'<div class="result results_links_deep highlight_d.*?>(.*?)</div>\s*</td>', html, re.DOTALL | re.IGNORECASE)
         
-        if not top_results:
+        for block in blocks[:5]:
+            title_match = re.search(r'<a class="result__url" href="[^"]*">(.*?)</a>', block, re.IGNORECASE | re.DOTALL)
+            link_match = re.search(r'<a class="result__url" href="([^"]*)">', block, re.IGNORECASE)
+            snippet_match = re.search(r'<a class="result__snippet[^"]*"[^>]*>(.*?)</a>', block, re.IGNORECASE | re.DOTALL)
+            
+            if link_match and title_match:
+                raw_title = re.sub(r'<[^>]+>', '', title_match.group(1)).strip()
+                raw_link = link_match.group(1)
+                
+                if 'uddg=' in raw_link:
+                    import urllib.parse
+                    parsed = urllib.parse.parse_qs(urllib.parse.urlparse(raw_link).query)
+                    if 'uddg' in parsed:
+                        raw_link = parsed['uddg'][0]
+                
+                snippet = ""
+                if snippet_match:
+                    snippet = re.sub(r'<[^>]+>', '', snippet_match.group(1)).strip()
+                    snippets_text.append(f"[{raw_title}]: {snippet}")
+                    
+                results.append({"title": raw_title, "uri": raw_link, "snippet": snippet})
+        
+        if not results:
             return {"text": "A pesquisa não retornou resultados específicos no momento.", "sources": []}
             
-        snippets_text = [f"[{r['title']}]: {r['snippet']}" for r in top_results]
         combined_text = "Resumo dos resultados obtidos:\n" + "\n".join(snippets_text)
-        
-        return {"text": combined_text, "sources": top_results}
+        return {"text": combined_text, "sources": results}
         
     except httpx.HTTPStatusError as e:
         if e.response.status_code in (403, 429):
