@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Androide Humanoide Avançado com IA (Interface Interativa v5.4.0 - Enterprise Audio)</title>
+    <title>Androide Humanoide Avançado com IA (Interface Interativa v5.6.0 - Enterprise SOTA)</title>
     <style>
       @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
       
@@ -254,12 +254,16 @@
       #modal-close:hover { color: var(--primary-color); }
       #modal-download { margin-top: 20px; text-decoration: none; }
       
+      /* CORREÇÃO DO VÍDEO: Layout do Painel reconstruído para botões seguros */
       #video-panel { display: none; top: 50px; left: 50px; width: 560px; height: 370px; min-width: 300px; min-height: 200px; padding-top: 30px; }
-      #video-content-wrapper { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-      #video-thumbnail-container { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; cursor: default; background-color: #000; position: relative; }
-      #video-thumbnail { width: 100%; height: 100%; object-fit: cover; opacity: 0.6; }
-      #video-title { position: absolute; bottom: 50px; left: 10px; right: 10px; color: #fff; font-size: 1rem; text-shadow: 1px 1px 3px #000; padding: 5px; background: linear-gradient(to top, rgba(0,0,0,0.7), transparent); border-radius: 0 0 8px 8px; text-align: center; }
-      #video-open-btn { position: absolute; bottom: 10px; }
+      #video-content-wrapper { position: relative; width: 100%; height: calc(100% - 30px); display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #000; border-radius: 0 0 10px 10px; overflow: hidden; }
+      
+      #video-thumbnail-container { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; position: relative; }
+      #video-thumbnail { width: 100%; height: 100%; object-fit: cover; opacity: 0.6; position: absolute; top:0; left:0; z-index: 1; }
+      #video-title { position: absolute; bottom: 60px; left: 10px; right: 10px; color: #fff; font-size: 1rem; text-shadow: 1px 1px 3px #000; padding: 5px; text-align: center; z-index: 2; }
+      #video-open-btn { position: absolute; bottom: 10px; z-index: 2; text-decoration: none; }
+      
+      #video-header { border-radius: 10px 10px 0 0; }
       #video-close { position: absolute; right: 10px; top: 5px; cursor: pointer; color: #ff6666; font-size: 20px; font-weight: bold; transition: color 0.3s; z-index: 1003; }
       #video-close:hover { color: #ffffff; }
       
@@ -357,9 +361,6 @@
             <button id="mode-image" class="mode-btn" title="Gerar Imagem">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M6.002 5.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0"/><path d="M2.002 1a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2h-12zm12 1a1 1 0 0 1 1 1v6.5l-3.777-1.947a.5.5 0 0 0-.577.093l-3.71 3.71-2.66-1.772a.5.5 0 0 0-.63.062L1.002 12V3a1 1 0 0 1 1-1h12z"/></svg>
             </button>
-            <button id="mode-edit" class="mode-btn" title="Editar Imagem">
-                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M15.817.113A2.5 2.5 0 0 0 13.5 .5L-1 14.053V16h1.947L16 .483a2.5 2.5 0 0 0-.183-.37zM12.5 2a.5.5 0 0 1 .5.5l-1 1a.5.5 0 0 1-.707 0l-1-1a.5.5 0 0 1 .707-.707l1 1 .5-.5a.5.5 0 0 1 .5-.5z"/></svg>
-            </button>
              <button id="mode-visual-analysis" class="mode-btn" title="Análise Visual ✨">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-eye" viewBox="0 0 16 16">
                     <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8zM1.173 8a13.133 13.133 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.133 13.133 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5c-2.12 0-3.879-1.168-5.168-2.457A13.134 13.134 0 0 1 1.172 8z"/>
@@ -386,7 +387,7 @@
 
     <div id="chat-container" class="draggable-panel open" role="region" aria-label="Chat de interação com a IA Humana">
         <div id="chat-header" class="panel-header">
-            <span>IA Humana v5.4 (Enterprise Audio)</span>
+            <span>IA Humana v5.6 (Enterprise SOTA)</span>
             <button id="chat-collapse-btn" class="collapse-btn" title="Recolher Painel">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z"/></svg>
             </button>
@@ -423,18 +424,24 @@
         </div>
     </div>
 
+    <!-- YouTube Player Embed Seguro para Sandboxes -->
     <div id="video-panel" class="draggable-panel">
         <div id="video-header" class="panel-header">
-            Player de Vídeo
-            <span id="video-unmute-notice" style="display: none; color: #ffdd44; font-size: 12px; line-height: 30px; margin-left: 10px; font-style: italic;">Ative o som no player</span>
+            Resultados de Vídeo
             <span id="video-close" style="margin-left: auto;">&times;</span>
         </div>
-        <div id="video-content-wrapper">
-            <div id="video-thumbnail-container" style="display: none;">
-                <img id="video-thumbnail" src="" alt="Video thumbnail">
-                <div id="video-title"></div>
-                <button id="video-open-btn" class="btn">Abrir no YouTube</button>
-            </div>
+        <div id="video-content-wrapper" style="position: relative; width: 100%; height: calc(100% - 30px); background: #000; border-radius: 0 0 10px 10px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center;">
+            <img id="video-thumbnail" src="" alt="Video thumbnail" style="width: 100%; height: 100%; object-fit: cover; opacity: 0.5; position: absolute; top: 0; left: 0; z-index: 1;">
+            <div id="video-title" style="position: absolute; top: 15px; left: 10px; right: 10px; color: #fff; font-size: 1.1rem; font-weight: bold; text-shadow: 1px 1px 5px #000; text-align: center; z-index: 2;"></div>
+            
+            <!-- Usando a tag a com _blank burla as limitações de popups em IFrames restritos -->
+            <a id="video-open-btn" class="btn" target="_blank" rel="noopener noreferrer" href="" style="position: absolute; bottom: 20px; z-index: 3; text-decoration: none; padding: 15px 30px; font-size: 1.1rem; border-radius: 30px;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 16 16" style="margin-right: 8px;">
+                  <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16"/>
+                  <path d="M6.271 5.055a.5.5 0 0 1 .52.038l3.5 2.5a.5.5 0 0 1 0 .814l-3.5 2.5A.5.5 0 0 1 6 10.5v-5a.5.5 0 0 1 .271-.445"/>
+                </svg>
+                Assistir no YouTube
+            </a>
         </div>
     </div>
 
@@ -483,8 +490,8 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, collection, onSnapshot, query, addDoc, getDocs, writeBatch, doc, updateDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-        import * as THREE from 'three';
-        import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+        import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.154.0/build/three.module.js';
+        import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.154.0/examples/jsm/controls/OrbitControls.js';
         
         // --- CONSTANTS ---
         const AVG_CHARS_PER_SECOND = 13;
@@ -542,7 +549,6 @@
         let sentenceEncoderModel = null;
         let proactiveMemoryCandidate = null;
         
-        // OTIMIZAÇÃO CRÍTICA TTS: Escopo global impede que o Garbage Collector do Chrome mate o áudio e Trava de Autoplay
         let currentUtterance = null; 
         let ttsUnlocked = false;
         let browserVoices = [];
@@ -565,7 +571,6 @@
 
         async function callChat(text, mode) { return await apiCall('/api/chat', { text, history: conversationHistory, mode: mode || currentMode }); }
         async function callSearch(query) { return await apiCall('/api/search', { query }); }
-        async function callImageGenerate(prompt) { return await apiCall('/api/image/generate', { prompt }); }
         async function callVision(prompt, imageBase64) { return await apiCall('/api/image/vision', { prompt, image: imageBase64 }); }
         async function callGenerate(prompt) { return await apiCall('/api/generate', { prompt }); }
         async function callSynthesizePrompt(text) { return await apiCall('/api/synthesize-prompt', { text, history: conversationHistory }); }
@@ -583,7 +588,6 @@
                 chat: document.getElementById('mode-chat'),
                 live_conversation: document.getElementById('mode-live-conversation'),
                 image: document.getElementById('mode-image'),
-                edit: document.getElementById('mode-edit'),
                 visual_analysis: document.getElementById('mode-visual-analysis'),
                 video: document.getElementById('mode-video'),
                 deep_research: document.getElementById('mode-deep-research'),
@@ -615,10 +619,6 @@
             videoPanel: document.getElementById('video-panel'),
             videoHeader: document.getElementById('video-header'),
             videoCloseBtn: document.getElementById('video-close'),
-            videoThumbnailContainer: document.getElementById('video-thumbnail-container'),
-            videoOpenBtn: document.getElementById('video-open-btn'),
-            videoTitle: document.getElementById('video-title'),
-            videoThumbnail: document.getElementById('video-thumbnail'),
             imageModal: document.getElementById('image-modal'),
             modalClose: document.getElementById('modal-close'),
             suggestedPrompts: document.getElementById('suggested-prompts'),
@@ -632,39 +632,10 @@
             inputContainer: document.getElementById('input-container'),
         };
 
-        // --- SHADERS ---
-        const vertexShader = `
-            varying vec3 vNormal;
-            varying vec3 vViewPosition;
-            varying vec2 vUv;
-            void main() {
-                vUv = uv;
-                vNormal = normalize(normalMatrix * normal);
-                vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-                vViewPosition = -mvPosition.xyz;
-                gl_Position = projectionMatrix * mvPosition;
-            }
-        `;
-        const fragmentShader = `
-            uniform vec3 baseColor;
-            uniform float time;
-            uniform float scanlineIntensity;
-            varying vec3 vNormal;
-            varying vec3 vViewPosition;
-            varying vec2 vUv;
-            float noise(vec2 st) { return fract(sin(dot(st.xy, vec2(12.9898, 78.233))) * 43758.5453123); }
-            void main() {
-                vec3 finalColor = baseColor + noise(vUv * 500.0) * 0.02;
-                vec3 viewDirection = normalize(vViewPosition);
-                float fresnel = pow(1.0 - abs(dot(vNormal, viewDirection)), 3.0);
-                finalColor += fresnel * 0.4;
-                float scanline = sin((vUv.y + time * 0.2) * 20.0) * 0.5 + 0.5;
-                finalColor += vec3(0.0, 0.2, 0.3) * pow(scanline, 10.0) * scanlineIntensity;
-                gl_FragColor = vec4(finalColor, 1.0);
-            }
-        `;
+        // --- SHADERS E DATA MAPS ---
+        const vertexShader = `varying vec3 vNormal; varying vec3 vViewPosition; varying vec2 vUv; void main() { vUv = uv; vNormal = normalize(normalMatrix * normal); vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); vViewPosition = -mvPosition.xyz; gl_Position = projectionMatrix * mvPosition; }`;
+        const fragmentShader = `uniform vec3 baseColor; uniform float time; uniform float scanlineIntensity; varying vec3 vNormal; varying vec3 vViewPosition; varying vec2 vUv; float noise(vec2 st) { return fract(sin(dot(st.xy, vec2(12.9898, 78.233))) * 43758.5453123); } void main() { vec3 finalColor = baseColor + noise(vUv * 500.0) * 0.02; vec3 viewDirection = normalize(vViewPosition); float fresnel = pow(1.0 - abs(dot(vNormal, viewDirection)), 3.0); finalColor += fresnel * 0.4; float scanline = sin((vUv.y + time * 0.2) * 20.0) * 0.5 + 0.5; finalColor += vec3(0.0, 0.2, 0.3) * pow(scanline, 10.0) * scanlineIntensity; gl_FragColor = vec4(finalColor, 1.0); }`;
 
-        // --- DATA MAPS ---
         const charToVisemeMap = { 'a': 'A', 'á': 'A', 'à': 'A', 'â': 'A', 'ã': 'A', 'e': 'E', 'é': 'E', 'ê': 'E', 'è': 'E', 'i': 'I', 'í': 'I', 'î': 'I', 'o': 'O', 'ó': 'O', 'ô': 'O', 'õ': 'O', 'ò': 'O', 'u': 'U', 'ú': 'U', 'ù': 'U', 'm': 'M', 'b': 'M', 'p': 'M', 'n':'M', 'f': 'F', 'v': 'F', 'l': 'L', 'd': 'L', 't': 'L', 's': 'S', 'z': 'S', 'x': 'S', 'ç': 'S', 'j': 'S', 'g':'S', 'ch': 'Sh', 'x':'Sh', 'c':'K', 'k':'K', 'q':'K', 'r': 'R' };
         const expressions = { neutral: { browY: 0, lidTension: 0, mouthCurve: 0, jawDrop: 0 }, happy: { browY: 0.15, lidTension: 0.3, mouthCurve: 0.4, jawDrop: 0.1 }, sad: { browY: -0.25, lidTension: -0.2, mouthCurve: -0.3, jawDrop: 0.05 }, angry: { browY: -0.4, lidTension: 0.5, mouthCurve: -0.15, jawDrop: 0.25 }, surprised: { browY: 0.5, lidTension: -0.4, mouthCurve: 0.2, jawDrop: 0.6 }, thinking: { browY: 0.2, lidTension: 0.15, mouthCurve: -0.1, jawDrop: 0.05 } };
         const visemes = { silence: { jaw: 0, lipsX: 1.0, lipsY: 0.2 }, A: { jaw: 0.9, lipsX: 0.8, lipsY: 0.8 }, E: { jaw: 0.4, lipsX: 1.2, lipsY: 0.7 }, I: { jaw: 0.2, lipsX: 1.3, lipsY: 0.6 }, O: { jaw: 0.6, lipsX: 0.6, lipsY: 0.7 }, U: { jaw: 0.3, lipsX: 0.4, lipsY: 0.6 }, M: { jaw: 0.05, lipsX: 1.0, lipsY: 0.15}, F: { jaw: 0.2, lipsX: 1.1, lipsY: 0.4 }, L: { jaw: 0.5, lipsX: 0.9, lipsY: 0.6 }, S: { jaw: 0.1, lipsX: 1.1, lipsY: 0.5 }, Sh: { jaw: 0.2, lipsX: 0.8, lipsY: 0.6 }, K: { jaw: 0.6, lipsX: 1.0, lipsY: 0.7 }, R: { jaw: 0.3, lipsX: 1.1, lipsY: 0.6 } };
@@ -684,8 +655,7 @@
             
             async _buildIndex() {
                 const allMemories = await this.db.memories.toArray();
-                this.learningCount = allMemories.length;
-                updateStatus('learning', this.learningCount);
+                this.learningCount = allMemories.length; updateStatus('learning', this.learningCount);
 
                 this.memoryIndex = {
                     items: [], labels: [],
@@ -705,44 +675,36 @@
                 try {
                     if (typeof hnswlib !== 'undefined' && typeof hnswlib.HierarchicalNSW !== 'undefined') {
                         const HNSW = await hnswlib.HierarchicalNSW.load();
-                        this.memoryIndex = new HNSW('l2', 512);
-                        this.memoryIndex.initIndex(allMemories.length > 0 ? allMemories.length : 1);
+                        this.memoryIndex = new HNSW('l2', 512); this.memoryIndex.initIndex(allMemories.length > 0 ? allMemories.length : 1);
                     }
                 } catch(e) { }
                 
                 if (allMemories.length > 0) {
-                    const vectors = allMemories.map(mem => mem.vector);
-                    const labels = allMemories.map(mem => mem.id);
+                    const vectors = allMemories.map(mem => mem.vector); const labels = allMemories.map(mem => mem.id);
                     this.memoryIndex.addItems(vectors, labels);
                 }
             }
 
             async addMemory(key, value) {
-                const vector = await this.getVector(key);
-                if(!vector) return;
+                const vector = await this.getVector(key); if(!vector) return;
                 const entry = { key, value, timestamp: Date.now(), accessCount: 1, vector: Array.from(vector) };
                 const id = await this.db.memories.put(entry);
                 if (this.memoryIndex) this.memoryIndex.addItems([entry.vector], [id]);
                 this.learningCount++; this.updateMemoryStats();
                 if (this.userId && this.appId && typeof db !== 'undefined') {
-                    try {
-                        const path = `artifacts/${this.appId}/users/${this.userId}/memories`;
-                        await setDoc(doc(db, path, String(id)), { ...entry, id });
-                    } catch(e) {}
+                    try { await setDoc(doc(db, `artifacts/${this.appId}/users/${this.userId}/memories`, String(id)), { ...entry, id }); } catch(e) {}
                 }
                 await this.trimShortTermMemory();
             }
 
             async getMemory(key) {
-                const vector = await this.getVector(key);
-                if (!this.memoryIndex || !vector) return null;
+                const vector = await this.getVector(key); if (!this.memoryIndex || !vector) return null;
                 const result = this.memoryIndex.searchKnn(vector, 1);
                 if (result.neighbors && result.neighbors.length > 0) {
                     const memory = await this.db.memories.get(result.neighbors[0]);
                     if(memory && this.cosineSimilarity(vector, memory.vector) > 0.95) { 
                         memory.accessCount++; memory.timestamp = Date.now();
-                        await this.db.memories.put(memory);
-                        return memory.value;
+                        await this.db.memories.put(memory); return memory.value;
                     }
                 }
                 return null;
@@ -750,13 +712,10 @@
 
             async findRelevantMemories(text) {
                 if (!sentenceEncoderModel || !this.memoryIndex || this.memoryIndex.getMaxElements() === 0 || text.length < 5) return null;
-                const textVector = await this.getVector(text);
-                if(!textVector) return null;
-
+                const textVector = await this.getVector(text); if(!textVector) return null;
                 const result = this.memoryIndex.searchKnn(textVector, 1);
                 if (result.neighbors && result.neighbors.length > 0) {
-                    const bestMatchId = result.neighbors[0];
-                    const bestMatch = await this.db.memories.get(bestMatchId);
+                    const bestMatch = await this.db.memories.get(result.neighbors[0]);
                     if (this.cosineSimilarity(textVector, bestMatch.vector) > PROACTIVE_MEMORY_THRESHOLD) return bestMatch;
                 }
                 return null;
@@ -774,25 +733,20 @@
                 await this.db.memories.clear();
                 if (this.userId && this.appId && typeof db !== 'undefined') {
                     try {
-                        const path = `artifacts/${this.appId}/users/${this.userId}/memories`;
-                        const snapshot = await getDocs(collection(db, path));
-                        const batch = writeBatch(db);
-                        snapshot.forEach(docRef => batch.delete(docRef.ref));
-                        await batch.commit();
+                        const snapshot = await getDocs(collection(db, `artifacts/${this.appId}/users/${this.userId}/memories`));
+                        const batch = writeBatch(db); snapshot.forEach(docRef => batch.delete(docRef.ref)); await batch.commit();
                     } catch(e) {}
                 }
                 this.learningCount = 0; await this._buildIndex(); this.updateMemoryStats();
             }
 
             async exportMemories() {
-                const memories = await this.db.memories.toArray();
-                return JSON.stringify(memories, null, 2);
+                const memories = await this.db.memories.toArray(); return JSON.stringify(memories, null, 2);
             }
 
             syncMemories() {
                 if (!this.userId || !this.appId || this.unsubscribe || typeof db === 'undefined') return;
-                const path = `artifacts/${this.appId}/users/${this.userId}/memories`;
-                this.unsubscribe = onSnapshot(collection(db, path), async snapshot => {
+                this.unsubscribe = onSnapshot(collection(db, `artifacts/${this.appId}/users/${this.userId}/memories`), async snapshot => {
                     const memories = snapshot.docs.map(doc => ({id: doc.id, ...doc.data()}));
                     await this.db.memories.bulkPut(memories); await this._buildIndex();
                 }, error => {});
@@ -800,26 +754,21 @@
             
             async getVector(text) {
                 if (!sentenceEncoderModel) return null;
-                const embeddings = await sentenceEncoderModel.embed([text]);
-                return embeddings.arraySync()[0];
+                const embeddings = await sentenceEncoderModel.embed([text]); return embeddings.arraySync()[0];
             }
 
             cosineSimilarity(vecA, vecB) {
                 if(!vecA || !vecB) return 0;
                 let dotProduct = 0.0, normA = 0.0, normB = 0.0;
-                for (let i = 0; i < vecA.length; i++) {
-                    dotProduct += vecA[i] * vecB[i]; normA += vecA[i] * vecA[i]; normB += vecB[i] * vecB[i];
-                }
+                for (let i = 0; i < vecA.length; i++) { dotProduct += vecA[i] * vecB[i]; normA += vecA[i] * vecA[i]; normB += vecB[i] * vecB[i]; }
                 if (normA === 0 || normB === 0) return 0;
                 return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
             }
             
             async updateMemoryStats() {
-                const count = await this.db.memories.count();
-                this.learningCount = count; updateStatus('learning', this.learningCount);
+                const count = await this.db.memories.count(); this.learningCount = count; updateStatus('learning', this.learningCount);
                 document.getElementById('short-term-count').textContent = count;
-                document.getElementById('long-term-count').textContent = 'N/A';
-                document.getElementById('consolidation-count').textContent = 'N/A'; 
+                document.getElementById('long-term-count').textContent = 'N/A'; document.getElementById('consolidation-count').textContent = 'N/A'; 
             }
         }
         const cognitiveCore = new CognitiveCore();
@@ -843,12 +792,8 @@
             ui.container.appendChild(renderer.domElement);
             
             controls = new OrbitControls(camera, renderer.domElement);
-            controls.target.set(0, 2, 0);
-            controls.enableDamping = true;
-            controls.dampingFactor = 0.05;
-            controls.minDistance = 15;
-            controls.maxDistance = 50;
-            controls.maxPolarAngle = Math.PI / 1.8;
+            controls.target.set(0, 2, 0); controls.enableDamping = true; controls.dampingFactor = 0.05;
+            controls.minDistance = 15; controls.maxDistance = 50; controls.maxPolarAngle = Math.PI / 1.8;
 
             clock = new THREE.Clock();
         }
@@ -856,45 +801,30 @@
         function setupLighting() {
             scene.add(new THREE.AmbientLight(0x404050, 0.5));
             const keyLight = new THREE.SpotLight(0xffffff, 5, 100, Math.PI / 7, 0.2, 1);
-            keyLight.position.set(10, 10, 15);
-            keyLight.castShadow = true;
-            keyLight.shadow.mapSize.set(2048, 2048);
-            scene.add(keyLight);
+            keyLight.position.set(10, 10, 15); keyLight.castShadow = true; keyLight.shadow.mapSize.set(2048, 2048); scene.add(keyLight);
             
             const fillLight = new THREE.SpotLight(0x88aaff, 3, 80, Math.PI / 5, 0.3, 1);
-            fillLight.position.set(-10, 8, 12);
-            scene.add(fillLight);
+            fillLight.position.set(-10, 8, 12); scene.add(fillLight);
 
             const rimLight = new THREE.SpotLight(0x00ffff, 6, 80, Math.PI / 9, 0.1, 2);
-            rimLight.position.set(0, 15, -10);
-            scene.add(rimLight);
+            rimLight.position.set(0, 15, -10); scene.add(rimLight);
         }
 
         function initializePhysics() {
             if (typeof OIMO === 'undefined') return;
             physicsWorld = new OIMO.World({ timestep: 1/60, iterations: 8, broadphase: 2, worldscale: 1, random: true, info: false });
             const ground = physicsWorld.add({ type:'plane', size:[100, 1, 100], pos:[0,-3,0], rot:[0,0,0] });
-            androidBody = physicsWorld.add({
-                type:'sphere', size:[4], pos:[0,0,0], rot:[0,0,0], move:true, density: 1, friction: 0.2, restitution: 0.2, belongsTo: 1, collidesWith: 0xffffffff
-            });
+            androidBody = physicsWorld.add({ type:'sphere', size:[4], pos:[0,0,0], rot:[0,0,0], move:true, density: 1, friction: 0.2, restitution: 0.2, belongsTo: 1, collidesWith: 0xffffffff });
             physicsWorld.add({ type: 'jointBall', body1: ground, body2: androidBody, pos1: [0, 0, 0], pos2: [0, -5, 0], collision: false });
         }
 
         function createAdvancedAndroid() {
-            androidGroup = new THREE.Group();
-            scene.add(androidGroup);
+            androidGroup = new THREE.Group(); scene.add(androidGroup);
+            const androidMaterial = new THREE.ShaderMaterial({ uniforms: { time: { value: 0 }, baseColor: { value: new THREE.Color(0x808090) }, scanlineIntensity: { value: 0.0 } }, vertexShader, fragmentShader });
 
-            const androidMaterial = new THREE.ShaderMaterial({
-                uniforms: { time: { value: 0 }, baseColor: { value: new THREE.Color(0x808090) }, scanlineIntensity: { value: 0.0 } },
-                vertexShader, fragmentShader
-            });
+            neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.2, 3, 16), androidMaterial); neckMesh.castShadow = true; androidGroup.add(neckMesh);
 
-            neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.2, 3, 16), androidMaterial);
-            neckMesh.castShadow = true;
-            androidGroup.add(neckMesh);
-
-            const headGeo = new THREE.SphereGeometry(4, 64, 64);
-            const headPositions = headGeo.attributes.position;
+            const headGeo = new THREE.SphereGeometry(4, 64, 64); const headPositions = headGeo.attributes.position;
             for (let i = 0; i < headPositions.count; i++) {
                 const v = new THREE.Vector3().fromBufferAttribute(headPositions, i);
                 v.x *= 0.9; v.y *= 1.1; v.z *= 0.95;
@@ -904,30 +834,21 @@
                 if (Math.sqrt(Math.pow(v.x, 2) + Math.pow(v.y - 1.8, 2)) < 2.0 && v.z > 0) { v.z *= 0.8; }
                 headPositions.setXYZ(i, v.x, v.y, v.z);
             }
-            headGeo.computeVertexNormals();
-            headMesh = new THREE.Mesh(headGeo, androidMaterial);
-            headMesh.position.y = 1.5;
-            headMesh.castShadow = true;
-            headMesh.receiveShadow = true;
-            androidGroup.add(headMesh);
+            headGeo.computeVertexNormals(); headMesh = new THREE.Mesh(headGeo, androidMaterial);
+            headMesh.position.y = 1.5; headMesh.castShadow = true; headMesh.receiveShadow = true; androidGroup.add(headMesh);
 
-            jawGroup = new THREE.Group();
-            jawGroup.position.set(0, 1.1, 0.4);
-            headMesh.add(jawGroup);
+            jawGroup = new THREE.Group(); jawGroup.position.set(0, 1.1, 0.4); headMesh.add(jawGroup);
 
             createEyesAndBrows(); createEars(); createAdvancedMouth(androidMaterial);
             
             const pulseGeo = new THREE.SphereGeometry(4.1, 64, 64);
             const pulseMat = new THREE.MeshBasicMaterial({ color: THINKING_PULSE_COLOR, transparent: true, opacity: 0, depthWrite: false });
-            thinkingPulse = new THREE.Mesh(pulseGeo, pulseMat);
-            thinkingPulse.position.copy(headMesh.position);
-            androidGroup.add(thinkingPulse);
+            thinkingPulse = new THREE.Mesh(pulseGeo, pulseMat); thinkingPulse.position.copy(headMesh.position); androidGroup.add(thinkingPulse);
         }
 
         function createEars(){
             const e=headMesh.material.clone(),t=new THREE.CylinderGeometry(.3,.4,1.5,8),o=new THREE.Mesh(t,e);
-            o.position.set(-3.8, headMesh.position.y + 0.5, 0), o.rotation.z=Math.PI/8;
-            androidGroup.add(o);
+            o.position.set(-3.8, headMesh.position.y + 0.5, 0), o.rotation.z=Math.PI/8; androidGroup.add(o);
             const n=o.clone();n.position.x=3.8,n.rotation.z=-Math.PI/8,androidGroup.add(n);
         }
 
@@ -937,12 +858,10 @@
             const irisMaterial = new THREE.MeshBasicMaterial({color: 0x00aaff, toneMapped: false});
             const pupilMaterial = new THREE.MeshBasicMaterial({color: 0x000000});
 
-            leftEye = new THREE.Group();
-            leftEye.add(new THREE.Mesh(new THREE.SphereGeometry(0.7, 32, 32), scleraMaterial));
+            leftEye = new THREE.Group(); leftEye.add(new THREE.Mesh(new THREE.SphereGeometry(0.7, 32, 32), scleraMaterial));
             const iris = new THREE.Mesh(new THREE.SphereGeometry(0.35, 32, 32), irisMaterial); iris.position.z = 0.6; leftEye.add(iris);
             const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), pupilMaterial); pupil.position.z = 0.61; leftEye.add(pupil);
-            leftEye.position.set(-eyeX, headMesh.position.y + eyeY, eyeZ);
-            androidGroup.add(leftEye);
+            leftEye.position.set(-eyeX, headMesh.position.y + eyeY, eyeZ); androidGroup.add(leftEye);
 
             rightEye = leftEye.clone(true); rightEye.position.x = eyeX; androidGroup.add(rightEye);
             
@@ -962,56 +881,41 @@
         }
 
         function createAdvancedMouth(material) {
-            const lipMaterial = material;
-            const teethMaterial = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.4 });
-            const tongueMaterial = new THREE.MeshStandardMaterial({ color: 0x5c1f33, roughness: 0.8 });
-            
-            const upperLipShape = new THREE.Shape().moveTo(-1.2, 0).bezierCurveTo(-0.6, 0.4, 0.6, 0.4, 1.2, 0).bezierCurveTo(0.5, 0.15, -0.5, 0.15, -1.2, 0);
             const extrudeSettings = { depth: 0.2, bevelEnabled: true, bevelSegments: 3, steps: 2, bevelSize: 0.05, bevelThickness: 0.05 };
+            const upperLipShape = new THREE.Shape().moveTo(-1.2, 0).bezierCurveTo(-0.6, 0.4, 0.6, 0.4, 1.2, 0).bezierCurveTo(0.5, 0.15, -0.5, 0.15, -1.2, 0);
+            upperLip = new THREE.Mesh(new THREE.ExtrudeGeometry(upperLipShape, extrudeSettings), material); upperLip.position.set(0, 0.4, 3.6); headMesh.add(upperLip);
             
-            upperLip = new THREE.Mesh(new THREE.ExtrudeGeometry(upperLipShape, extrudeSettings), lipMaterial);
-            upperLip.position.set(0, 0.4, 3.6); headMesh.add(upperLip);
-            
-            const jawYOffset = -0.8; const jawZOffset = 3.3; 
             const lowerLipShape = new THREE.Shape().moveTo(-1.1, 0).bezierCurveTo(-0.7, -0.5, 0.7, -0.5, 1.1, 0).bezierCurveTo(0.5, 0.1, -0.5, 0.1, -1.1, 0);
+            lowerLip = new THREE.Mesh(new THREE.ExtrudeGeometry(lowerLipShape, extrudeSettings), material); lowerLip.position.set(0, -0.8, 3.3); jawGroup.add(lowerLip);
             
-            lowerLip = new THREE.Mesh(new THREE.ExtrudeGeometry(lowerLipShape, extrudeSettings), lipMaterial);
-            lowerLip.position.set(0, jawYOffset, jawZOffset); jawGroup.add(lowerLip);
-            
+            const teethMaterial = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.4 });
             upperTeeth = createIndividualTeeth(teethMaterial); upperTeeth.position.set(0, 0.15, 3.5); upperTeeth.visible = false; headMesh.add(upperTeeth);
-            lowerTeeth = createIndividualTeeth(teethMaterial, 8, 0.18, 0.35); lowerTeeth.position.set(0, jawYOffset + 0.2, jawZOffset); lowerTeeth.visible = false; jawGroup.add(lowerTeeth);
+            lowerTeeth = createIndividualTeeth(teethMaterial, 8, 0.18, 0.35); lowerTeeth.position.set(0, -0.6, 3.3); lowerTeeth.visible = false; jawGroup.add(lowerTeeth);
             
-            tongue = new THREE.Mesh(new THREE.SphereGeometry(0.8, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), tongueMaterial);
-            tongue.scale.y = 0.3; tongue.scale.z = 1.2; tongue.position.set(0, jawYOffset + 0.1, jawZOffset - 0.7); tongue.rotation.x = -0.2; jawGroup.add(tongue);
+            tongue = new THREE.Mesh(new THREE.SphereGeometry(0.8, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5c1f33, roughness: 0.8 }));
+            tongue.scale.set(1, 0.3, 1.2); tongue.position.set(0, -0.7, 2.6); tongue.rotation.x = -0.2; jawGroup.add(tongue);
         }
 
         function createIndividualTeeth(material, count = 8, width = 0.2, height = 0.4) {
-            const teethGroup = new THREE.Group();
-            const totalWidth = count * (width * 1.1);
-            const curveRadius = 1.5;
+            const teethGroup = new THREE.Group(); const totalWidth = count * (width * 1.1); const curveRadius = 1.5;
             for (let i = 0; i < count; i++) {
-                const toothGeo = new THREE.CapsuleGeometry(width / 2, height - width, 4, 8);
-                const tooth = new THREE.Mesh(toothGeo, material);
+                const tooth = new THREE.Mesh(new THREE.CapsuleGeometry(width / 2, height - width, 4, 8), material);
                 const angle = (i / (count - 1) - 0.5) * (totalWidth / curveRadius);
-                tooth.position.x = Math.sin(angle) * curveRadius; tooth.position.z = -(Math.cos(angle) * curveRadius - curveRadius); tooth.rotation.y = -angle;
-                teethGroup.add(tooth);
+                tooth.position.set(Math.sin(angle) * curveRadius, 0, -(Math.cos(angle) * curveRadius - curveRadius));
+                tooth.rotation.y = -angle; teethGroup.add(tooth);
             }
             return teethGroup;
         }
 
         // --- ANIMATION & PHYSICS LOOP ---
         function animate() {
-            requestAnimationFrame(animate);
-            const deltaTime = clock.getDelta();
+            requestAnimationFrame(animate); const deltaTime = clock.getDelta();
             if (physicsWorld && (chineseAnimationMode || isDraggingRobot)) physicsWorld.step();
             
             updateBreathing(deltaTime); updateFacialExpression(deltaTime); updateVisemes(deltaTime); updateEyeMovement(deltaTime); updateBlinking(deltaTime);
             
             if (chineseAnimationMode) updatePhysicsBasedMovement();
-            else {
-                if (androidBody && !isDraggingRobot && !androidBody.sleeping) androidBody.sleep();
-                updateHeadIdleMovement(deltaTime);
-            }
+            else { if (androidBody && !isDraggingRobot && !androidBody.sleeping) androidBody.sleep(); updateHeadIdleMovement(deltaTime); }
 
             if (androidGroup) {
                 if (androidBody && (chineseAnimationMode || isDraggingRobot)) {
@@ -1020,40 +924,29 @@
                 }
                 androidGroup.traverse(child => { if (child.material && child.material.uniforms) child.material.uniforms.time.value = clock.getElapsedTime(); });
             }
-
             controls.update(); renderer.render(scene, camera);
         }
 
         function updatePhysicsBasedMovement() {
             if (!androidBody) return;
-            if (Math.random() < 0.05) {
-                const impulse = new OIMO.Vec3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, 0);
-                const position = new OIMO.Vec3(0, (Math.random() - 0.5) * 2, 0);
-                androidBody.applyImpulse(position, impulse);
-            }
-            androidGroup.traverse(child => {
-                if (child.material && child.material.uniforms && child.material.uniforms.scanlineIntensity) {
-                    child.material.uniforms.scanlineIntensity.value = 0.15 + Math.sin(clock.getElapsedTime() * 5) * 0.1;
-                }
-            });
+            if (Math.random() < 0.05) androidBody.applyImpulse(new OIMO.Vec3(0, (Math.random() - 0.5) * 2, 0), new OIMO.Vec3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, 0));
+            androidGroup.traverse(child => { if (child.material && child.material.uniforms && child.material.uniforms.scanlineIntensity) child.material.uniforms.scanlineIntensity.value = 0.15 + Math.sin(clock.getElapsedTime() * 5) * 0.1; });
         }
         
         function updateBreathing(deltaTime) {
             breathingPhase += deltaTime * 0.8; const breathAmount = Math.sin(breathingPhase) * 0.04;
-            if (neckMesh) neckMesh.scale.y = 1.0 + breathAmount * 0.5;
-            if (headMesh) headMesh.position.y = 1.5 + breathAmount * 0.3;
+            if (neckMesh) neckMesh.scale.y = 1.0 + breathAmount * 0.5; if (headMesh) headMesh.position.y = 1.5 + breathAmount * 0.3;
         }
 
         function updateHeadIdleMovement(deltaTime) {
-            if (isSpeaking || faceTrackingActive) return;
-            headIdlePhase += deltaTime * 0.25;
+            if (isSpeaking || faceTrackingActive) return; headIdlePhase += deltaTime * 0.25;
             if (headMesh) { headMesh.rotation.y = Math.sin(headIdlePhase) * 0.05; headMesh.rotation.x = Math.sin(headIdlePhase * 0.7) * 0.03; }
         }
         
         function updateFacialExpression() {
             if (!upperLip || !jawGroup) return;
             upperLip.position.y = 0.4 + (upperLip.userData.emotionCurve || 0) * 0.15; upperLip.rotation.x = (upperLip.userData.emotionCurve || 0) * 0.4;
-            const finalJawOpen = currentViseme.jaw + (jawGroup.userData.emotionJawDrop || 0); jawGroup.rotation.x = finalJawOpen * 0.6;
+            jawGroup.rotation.x = (currentViseme.jaw + (jawGroup.userData.emotionJawDrop || 0)) * 0.6;
         }
 
         function updateVisemes(deltaTime) {
@@ -1064,15 +957,12 @@
             currentViseme.lipsY = THREE.MathUtils.lerp(currentViseme.lipsY, targetShape.lipsY, deltaTime * VISEME_TRANSITION_SPEED);
 
             const finalJawOpen = currentViseme.jaw + (jawGroup.userData.emotionJawDrop || 0);
-            
             upperLip.scale.x = lowerLip.scale.x = currentViseme.lipsX; upperLip.scale.y = 0.5 + currentViseme.lipsY * 1.2; lowerLip.scale.y = 0.5 + currentViseme.lipsY * 1.5;
             upperTeeth.position.y = 0.15 + (upperLip.userData.emotionCurve || 0) * 0.15; upperTeeth.rotation.x = (upperLip.userData.emotionCurve || 0) * 0.4;
             tongue.visible = (targetViseme === 'L' || targetViseme === 'K' || targetViseme === 'R');
             
             const teethVisible = finalJawOpen > 0.15; upperTeeth.visible = teethVisible; lowerTeeth.visible = teethVisible;
-
-            const intensity = Math.max(currentViseme.jaw, Math.abs(currentViseme.lipsX - 1.0), currentViseme.lipsY);
-            updateStatus('intensity', `${Math.round(intensity * 100)}%`); updateStatus('viseme', targetViseme);
+            updateStatus('intensity', `${Math.round(Math.max(currentViseme.jaw, Math.abs(currentViseme.lipsX - 1.0), currentViseme.lipsY) * 100)}%`); updateStatus('viseme', targetViseme);
         }
 
         function updateEyeMovement(deltaTime) {
@@ -1084,8 +974,7 @@
                     lastSaccade = elapsedTime; saccadeInterval = 2.0 + Math.random() * 3.0;
                 }
             }
-            const smoothness = 6.0;
-            eyeCurrentX = THREE.MathUtils.lerp(eyeCurrentX, eyeTargetX, deltaTime * smoothness); eyeCurrentY = THREE.MathUtils.lerp(eyeCurrentY, eyeTargetY, deltaTime * smoothness);
+            eyeCurrentX = THREE.MathUtils.lerp(eyeCurrentX, eyeTargetX, deltaTime * 6.0); eyeCurrentY = THREE.MathUtils.lerp(eyeCurrentY, eyeTargetY, deltaTime * 6.0);
             leftEye.rotation.x = rightEye.rotation.x = eyeCurrentY; leftEye.rotation.y = rightEye.rotation.y = eyeCurrentX;
 
             if (faceTrackingActive) {
@@ -1103,18 +992,15 @@
                 let blinkAmount = (blinkState < Math.PI) ? Math.sin(blinkState) : 0;
                 if (blinkState >= Math.PI) blinkState = 0;
                 const blinkRotation = blinkAmount * Math.PI / 3;
-                leftUpperEyelid.rotation.x = rightUpperEyelid.rotation.x = blinkRotation;
-                leftLowerEyelid.rotation.x = rightLowerEyelid.rotation.x = -blinkRotation * 0.3;
+                leftUpperEyelid.rotation.x = rightUpperEyelid.rotation.x = blinkRotation; leftLowerEyelid.rotation.x = rightLowerEyelid.rotation.x = -blinkRotation * 0.3;
             }
         }
         
         // --- UI & EVENT HANDLERS ---
         function addMessage(text, sender, cssClass = '') {
-            const div = document.createElement('div');
-            div.className = `message ${sender} ${cssClass}`;
-            if(sender !== 'bot' || !text) { div.innerHTML = text; }
-            ui.messagesEl.appendChild(div);
-            ui.messagesEl.scrollTop = ui.messagesEl.scrollHeight;
+            const div = document.createElement('div'); div.className = `message ${sender} ${cssClass}`;
+            if(sender !== 'bot' || !text) div.innerHTML = text; 
+            ui.messagesEl.appendChild(div); ui.messagesEl.scrollTop = ui.messagesEl.scrollHeight;
             return div;
         }
 
@@ -1125,10 +1011,8 @@
         }
         
         function openImageModal(imageUrl) {
-            ui.imageModal.style.display = 'flex';
-            document.getElementById('modal-image').src = imageUrl;
-            const downloadLink = document.getElementById('modal-download');
-            downloadLink.href = imageUrl; downloadLink.download = `imagem-gerada-${Date.now()}.png`;
+            ui.imageModal.style.display = 'flex'; document.getElementById('modal-image').src = imageUrl;
+            const dl = document.getElementById('modal-download'); dl.href = imageUrl; dl.download = `imagem-gerada-${Date.now()}.png`;
         }
 
         function setMode(mode) {
@@ -1136,23 +1020,19 @@
              else if (isLiveModeActive) { stopLiveConversation(); }
             
             currentMode = mode;
-            Object.values(ui.modeBtns).forEach(btn => btn.classList.remove('active'));
-            ui.imageUploadContainer.style.display = 'none';
+            Object.values(ui.modeBtns).forEach(btn => btn.classList.remove('active')); ui.imageUploadContainer.style.display = 'none';
             
             const placeholders = {
                 chat: "Converse com o Androide Neural...", image: "Descreva a imagem a ser gerada...",
                 edit: "Descreva a edição (imagem gerada será nova por enquanto)...", visual_analysis: "Faça uma pergunta sobre a imagem...",
-                video: "O que deseja pesquisar no YouTube?", deep_research: "Digite o tópico para a pesquisa profunda...",
-                live_web: "Pesquisar na web em tempo real...",
+                video: "O que deseja pesquisar no YouTube?", deep_research: "Digite o tópico para a pesquisa profunda...", live_web: "Pesquisar na web em tempo real...",
             };
-            ui.modeBtns[mode].classList.add('active');
-            ui.userInput.placeholder = placeholders[mode];
+            ui.modeBtns[mode].classList.add('active'); ui.userInput.placeholder = placeholders[mode];
             if (mode === 'edit' || mode === 'visual_analysis') ui.imageUploadContainer.style.display = 'block';
         }
         
         function updateStatus(type, value) {
-            const element = document.getElementById(`status-${type}`);
-            if (element) element.textContent = value;
+            const element = document.getElementById(`status-${type}`); if (element) element.textContent = value;
             if (type === 'state') {
                 ui.chatHead.classList.remove('listening', 'speaking');
                 if (value === 'Ouvindo') ui.chatHead.classList.add('listening');
@@ -1163,8 +1043,7 @@
         function setEmotion(emotion, isThinking = false) {
             if (expressions[emotion]) {
                 emotionTarget = emotion; updateStatus('emotion', emotion.charAt(0).toUpperCase() + emotion.slice(1));
-                const targetExpression = expressions[emotionTarget];
-                const duration = 0.7; const ease = 'power3.out';
+                const targetExpression = expressions[emotionTarget]; const duration = 0.7; const ease = 'power3.out';
                 
                 if (leftBrow && rightBrow) {
                     gsap.to(leftBrow.position, { y: (headMesh.position.y + 2.2) + targetExpression.browY, duration, ease });
@@ -1178,40 +1057,34 @@
                 }
             }
             if (thinkingPulse && headMesh) {
-                const pulseMat = thinkingPulse.material; const headMat = headMesh.material;
                 if (isThinking) {
-                    pulseMat.opacity = 0.3 + Math.sin(clock.getElapsedTime() * 5) * 0.2;
-                    headMat.uniforms.scanlineIntensity.value = 0.5 + Math.sin(clock.getElapsedTime() * 2) * 0.5;
+                    thinkingPulse.material.opacity = 0.3 + Math.sin(clock.getElapsedTime() * 5) * 0.2;
+                    headMesh.material.uniforms.scanlineIntensity.value = 0.5 + Math.sin(clock.getElapsedTime() * 2) * 0.5;
                 } else {
-                    pulseMat.opacity = 0;
-                    if (!chineseAnimationMode) headMat.uniforms.scanlineIntensity.value = 0.0;
+                    thinkingPulse.material.opacity = 0;
+                    if (!chineseAnimationMode) headMesh.material.uniforms.scanlineIntensity.value = 0.0;
                 }
             }
         }
 
         function displaySuggestedPrompts(prompts) {
-            clearSuggestedPrompts();
+            ui.suggestedPrompts.innerHTML = '';
             if (!prompts || prompts.length === 0) return;
             prompts.forEach(promptText => {
-                const btn = document.createElement('button');
-                btn.className = 'prompt-btn'; btn.textContent = promptText;
-                btn.onclick = () => { ui.userInput.value = promptText; processAndRespond(promptText); };
+                const btn = document.createElement('button'); btn.className = 'prompt-btn'; btn.textContent = promptText;
+                btn.onclick = () => { ui.userInput.value = promptText; unlockTTS(); processAndRespond(promptText); };
                 ui.suggestedPrompts.appendChild(btn);
             });
         }
 
-        function clearSuggestedPrompts() { ui.suggestedPrompts.innerHTML = ''; }
-
         // --- CORE LOGIC ROUTING TO BACKEND SOTA ---
         async function processAndRespond(text) {
             if (!text || (ui.sendBtn.disabled && currentMode !== 'live_conversation')) return;
-            clearSuggestedPrompts();
+            ui.suggestedPrompts.innerHTML = '';
             
-            if(currentMode !== 'live_conversation') {
-                 addMessage(`> ${text}`, 'user'); ui.userInput.value = '';
-            }
-            
+            if(currentMode !== 'live_conversation') { addMessage(`> ${text}`, 'user'); ui.userInput.value = ''; }
             ui.sendBtn.disabled = true; ui.micBtn.disabled = true;
+            
             const thinkingMessage = addMessage('<span class="loading-spinner"></span>Processando (Conexão Neural Segura)...', 'system', 'thinking');
             setEmotion('thinking', true);
 
@@ -1225,7 +1098,6 @@
                     case 'live_web': await handleLiveWebSearch(text, thinkingMessage); break;
                 }
             } catch (error) {
-                console.error("Error processing request:", error);
                 addMessage(`Erro na rota neural: ${error.message}`, 'system');
                 await generateAndPlayAudio({ text: "Ocorreu uma falha na execução da rotina neural.", emotion: 'sad' }, ui.voiceSelector.value);
             } finally {
@@ -1241,13 +1113,14 @@
 
             if (!aiResponse) {
                 conversationHistory.push({ role: 'user', content: text });
-                const data = await callChat(text, currentMode);
+                // INJEÇÃO TEMPORAL SOTA: Envia ao LLM a data real do navegador sem poluir o histórico visual
+                const anchoredText = text + `\n\n[System Info Oculto: A data/hora exata local do usuário neste segundo é: ${getCurrentTimezoneDate()}]`;
+                const data = await callChat(anchoredText, currentMode);
                 aiResponse = { text: data.text, emotion: data.emotion, suggested_prompts: data.suggested_prompts };
                 await cognitiveCore.addMemory(text, aiResponse);
             }
             
             const messageDiv = addMessage(fromMemory ? '' : '', 'bot');
-            
             if (fromMemory) {
                  messageDiv.innerHTML = DOMPurify.sanitize(marked.parse(aiResponse.text)) + ' <em style="color:#444; font-size: 0.7em;">(memória)</em>';
             } else {
@@ -1264,15 +1137,33 @@
         }
 
         async function handleImageGeneration(text, thinkingMessage) {
-            thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Sintetizando prompt visual...';
-            const syn = await callSynthesizePrompt(text);
-            thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Comunicando com cluster gerador de imagens (Pode demorar)...';
-            const data = await callImageGenerate(syn.prompt);
+            thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Sintetizando prompt visual em inglês...';
+            let syn = { prompt: text };
+            try { syn = await callSynthesizePrompt(text); } catch(e) {}
             
-            if (data.image) {
-                addImageMessage(data.image, 'bot');
-                await generateAndPlayAudio({ text: "Imagem gerada com sucesso e renderizada na tela.", emotion: 'neutral' }, ui.voiceSelector.value);
-            } else { throw new Error("Falha no payload de imagem."); }
+            thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Renderizando imagem (Injeção Direta SOTA)...';
+            
+            // SOLUÇÃO SOTA PARA GERAÇÃO DE IMAGEM
+            const seed = Math.floor(Math.random() * 1000000);
+            const promptFinal = syn.prompt ? syn.prompt : text;
+            const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptFinal)}?seed=${seed}&width=1024&height=1024&nologo=true`;
+            
+            try {
+                // Fetch nativo resolve problemas rigorosos de CORS da sandbox e garante cache
+                const imgResponse = await fetch(imageUrl);
+                if (!imgResponse.ok) throw new Error("Cluster sobrecarregado");
+                const blob = await imgResponse.blob();
+                const base64Url = await new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => resolve(reader.result);
+                    reader.readAsDataURL(blob);
+                });
+                
+                addImageMessage(base64Url, 'bot');
+                await generateAndPlayAudio({ text: "A imagem foi renderizada com sucesso e injetada no seu painel.", emotion: 'neutral' }, ui.voiceSelector.value);
+            } catch (err) {
+                throw new Error("Não foi possível gerar a imagem neste milissegundo.");
+            }
         }
 
         async function handleVisualAnalysis(text, thinkingMessage) {
@@ -1292,18 +1183,22 @@
         }
 
         async function handleVideoSearch(text, thinkingMessage) {
-            thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Pesquisando vetores de vídeo...';
+            thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Pesquisando vetores de vídeo no YouTube...';
             const videoData = await callVideoSearch(text);
             
             if (videoData && videoData.videoId) {
                 const { videoId, title, summary } = videoData;
                 ui.videoPanel.style.display = 'flex';
-                ui.videoThumbnail.src = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
-                ui.videoTitle.textContent = title;
-                ui.videoOpenBtn.onclick = () => window.open(`https://www.youtube.com/watch?v=${videoId}`, '_blank');
-                ui.videoThumbnailContainer.style.display = 'flex';
                 
-                const aiResponse = { text: `O vídeo "${title}" foi carregado no player lateral. ${summary || ''}`, emotion: 'neutral' };
+                // SOLUÇÃO SOTA PARA VÍDEO: Âncora HTML Segura para bypass de Sandbox
+                const thumbUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+                const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
+                
+                document.getElementById('video-thumbnail').src = thumbUrl;
+                document.getElementById('video-title').textContent = title;
+                document.getElementById('video-open-btn').href = ytUrl;
+                
+                const aiResponse = { text: `Encontrei o vídeo "${title}". Por favor, clique no botão central do painel de mídia para assisti-lo em modo seguro. ${summary || ''}`, emotion: 'neutral' };
                 addMessage(aiResponse.text, 'bot');
                 await generateAndPlayAudio(aiResponse, ui.voiceSelector.value);
             } else { throw new Error("Vídeo não encontrado nos bancos de dados."); }
@@ -1319,7 +1214,7 @@
             const critique = await callGenerate(critiquePrompt);
             
             thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Críticas geradas. (3/3: Sintetizando o conhecimento)';
-            const synthesisPrompt = `Você é um especialista mestre em sintetizar informações complexas. Com base nas análises e na crítica a seguir sobre "${topic}", crie uma resposta final abrangente, coesa e multifacetada que integre todos os pontos de vista.\n\nAnálises:\n1. ${analyses[0].text}\n2. ${analyses[1].text}\n3. ${analyses[2].text}\n\nCrítica Combinada:\n${critique.text}\n\nSua Síntese Final:`;
+            const synthesisPrompt = `Sintetize informações complexas. Com base nas análises e na crítica a seguir sobre "${topic}", crie uma resposta final abrangente.\n\nAnálises:\n1. ${analyses[0].text}\n2. ${analyses[1].text}\n3. ${analyses[2].text}\n\nCrítica Combinada:\n${critique.text}\n\nSua Síntese Final:`;
             const finalSynthesis = await callGenerate(synthesisPrompt);
 
             const aiResponse = { text: finalSynthesis.text, emotion: 'thinking' };
@@ -1338,7 +1233,9 @@
 
         async function handleLiveWebSearch(text, thinkingMessage) {
             thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Acionando scraper web de modo furtivo...';
-            const data = await callSearch(text);
+            // INJEÇÃO TEMPORAL SOTA NA PESQUISA
+            const anchoredQuery = text + `\n\n[System Info Oculto: A data/hora exata local do usuário neste segundo é: ${getCurrentTimezoneDate()}]`;
+            const data = await callSearch(anchoredQuery);
 
             const aiResponse = { text: data.text, emotion: 'thinking' };
             const messageDiv = addMessage('', 'bot');
@@ -1360,13 +1257,10 @@
             } catch (e) {}
         }
 
-        // DESTRAVAMENTO SÍNCRONO: Necessário para a política restrita de Autoplay do Chrome
+        // DESTRAVAMENTO SÍNCRONO: Política de Autoplay
         function unlockTTS() {
             if (ttsUnlocked || !('speechSynthesis' in window)) return;
-            const u = new SpeechSynthesisUtterance('');
-            u.volume = 0;
-            window.speechSynthesis.speak(u);
-            ttsUnlocked = true;
+            const u = new SpeechSynthesisUtterance(''); u.volume = 0; window.speechSynthesis.speak(u); ttsUnlocked = true;
         }
 
         async function generateAndPlayAudio(aiResponse, voiceIndex) {
@@ -1376,48 +1270,32 @@
                 if ('speechSynthesis' in window) {
                     window.speechSynthesis.cancel();
                     
-                    // Limpa o Markdown (ex: **asteriscos**) para a voz não ler símbolos na frase
+                    // Limpa formatação Markdown (asteriscos, hash) para não poluir a leitura de voz
                     const plainTextForAudio = aiResponse.text.replace(/[*_~`#]/g, '');
                     currentUtterance = new SpeechSynthesisUtterance(plainTextForAudio);
-                    currentUtterance.lang = 'pt-BR';
-                    currentUtterance.rate = 1.05;
-                    currentUtterance.pitch = 0.95;
+                    currentUtterance.lang = 'pt-BR'; currentUtterance.rate = 1.05; currentUtterance.pitch = 0.95;
                     
-                    // Seleciona a voz correta com base no array real de vozes do browser
                     let selectedVoice = browserVoices.find(v => v.lang.startsWith('pt')) || browserVoices[0];
-                    if (voiceIndex !== undefined && browserVoices[voiceIndex]) {
-                        selectedVoice = browserVoices[voiceIndex];
-                    }
+                    if (voiceIndex !== undefined && browserVoices[voiceIndex]) selectedVoice = browserVoices[voiceIndex];
                     if (selectedVoice) currentUtterance.voice = selectedVoice;
                     
-                    isSpeaking = true;
-                    currentText = plainTextForAudio; // Sincroniza os lábios com o texto purificado
-                    charIndex = 0;
-                    speechStartTime = performance.now();
+                    isSpeaking = true; currentText = plainTextForAudio; charIndex = 0; speechStartTime = performance.now();
                     updateStatus('state', 'Falando');
                     
                     if (speechAnimator) cancelAnimationFrame(speechAnimator);
                     speechAnimator = requestAnimationFrame(animateSpeech);
                     
                     currentUtterance.onend = () => {
-                        isSpeaking = false;
-                        updateStatus('state', 'Online');
-                        updateStatus('viseme', 'Silêncio');
-                        updateStatus('intensity', '0%');
-                        if (isLiveModeActive && recognition) {
-                            try { recognition.start(); } catch(e) {}
-                        }
+                        isSpeaking = false; updateStatus('state', 'Online'); updateStatus('viseme', 'Silêncio'); updateStatus('intensity', '0%');
+                        if (isLiveModeActive && recognition) { try { recognition.start(); } catch(e) {} }
                     };
-                    
-                    currentUtterance.onerror = (e) => { 
+                    currentUtterance.onerror = () => { 
                         isSpeaking = false; updateStatus('state', 'Online'); 
                         if (isLiveModeActive && recognition) { try { recognition.start(); } catch(e) {} }
                     };
                     
                     window.speechSynthesis.speak(currentUtterance);
-                } else {
-                    isSpeaking = false; updateStatus('state', 'Online');
-                }
+                } else { isSpeaking = false; updateStatus('state', 'Online'); }
             } catch (error) {
                 isSpeaking = false; updateStatus('state', 'Online');
                 if (isLiveModeActive && recognition) { try { recognition.start(); } catch(e) {} }
@@ -1433,8 +1311,7 @@
                 const estimatedCharIndex = Math.floor(elapsedTime * AVG_CHARS_PER_SECOND * speechRate);
                 if (estimatedCharIndex < currentText.length && estimatedCharIndex > charIndex) {
                     charIndex = estimatedCharIndex;
-                    const char = currentText[charIndex].toLowerCase();
-                    targetViseme = charToVisemeMap[char] || targetViseme;
+                    targetViseme = charToVisemeMap[currentText[charIndex].toLowerCase()] || targetViseme;
                 }
             }
             speechAnimator = requestAnimationFrame(animateSpeech);
@@ -1449,7 +1326,6 @@
         }
 
         function setupEventListeners() {
-            // DESTRAVA O AUDIO NO EXATO MOMENTO DO CLIQUE
             ui.sendBtn.addEventListener('click', () => { unlockTTS(); processAndRespond(ui.userInput.value); });
             ui.userInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { unlockTTS(); processAndRespond(ui.userInput.value); } });
             
@@ -1460,9 +1336,7 @@
                 if (file) {
                     const reader = new FileReader();
                     reader.onload = (e) => {
-                        uploadedImageBase64 = e.target.result;
-                        ui.imagePreview.src = uploadedImageBase64;
-                        ui.imagePreview.style.display = 'inline-block';
+                        uploadedImageBase64 = e.target.result; ui.imagePreview.src = uploadedImageBase64; ui.imagePreview.style.display = 'inline-block';
                     };
                     reader.readAsDataURL(file);
                 }
@@ -1479,9 +1353,7 @@
             ui.chineseAnimationBtn.addEventListener('click', () => {
                 chineseAnimationMode = !chineseAnimationMode; ui.chineseAnimationBtn.classList.toggle('active', chineseAnimationMode);
                 if(!chineseAnimationMode) {
-                    androidGroup.traverse(child => {
-                        if (child.material && child.material.uniforms && child.material.uniforms.scanlineIntensity) { child.material.uniforms.scanlineIntensity.value = 0.0; }
-                    });
+                    androidGroup.traverse(child => { if (child.material && child.material.uniforms && child.material.uniforms.scanlineIntensity) { child.material.uniforms.scanlineIntensity.value = 0.0; } });
                 }
             });
             
@@ -1504,19 +1376,14 @@
             ui.exportMemoryBtn.addEventListener('click', async () => {
                 const memoryData = await cognitiveCore.exportMemories();
                 const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(memoryData);
-                const linkElement = document.createElement('a');
-                linkElement.setAttribute('href', dataUri);
-                linkElement.setAttribute('download', `android-memory-${new Date().toISOString().slice(0,10)}.json`);
-                linkElement.click();
+                const linkElement = document.createElement('a'); linkElement.setAttribute('href', dataUri); linkElement.setAttribute('download', `android-memory-${new Date().toISOString().slice(0,10)}.json`); linkElement.click();
             });
             
             const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
             if (SpeechRecognition) {
                 recognition = new SpeechRecognition();
-                
                 ui.micBtn.addEventListener('click', () => {
-                    unlockTTS(); // Destrava o áudio
-                    recognition.continuous = false; recognition.interimResults = false;
+                    unlockTTS(); recognition.continuous = false; recognition.interimResults = false;
                     if (isSpeaking && currentAudioSource) currentAudioSource.stop();
                     ui.micBtn.classList.add('recording'); ui.micBtn.disabled = true;
                     setEmotion('thinking', true); updateStatus('state', 'Ouvindo');
@@ -1527,27 +1394,23 @@
                      if (currentMode === 'live_conversation') {
                         let interimTranscript = ''; let finalTranscript = '';
                         for (let i = event.resultIndex; i < event.results.length; ++i) {
-                            if (event.results[i].isFinal) finalTranscript += event.results[i][0].transcript;
-                            else interimTranscript += event.results[i][0].transcript;
+                            if (event.results[i].isFinal) finalTranscript += event.results[i][0].transcript; else interimTranscript += event.results[i][0].transcript;
                         }
                         ui.liveTranscript.textContent = interimTranscript;
                         clearTimeout(silenceTimer);
                         silenceTimer = setTimeout(() => {
                              if (finalTranscript || interimTranscript) {
                                 try { recognition.stop(); } catch(e) {} 
-                                addMessage(`> ${finalTranscript || interimTranscript}`, 'user');
-                                processAndRespond(finalTranscript || interimTranscript);
+                                addMessage(`> ${finalTranscript || interimTranscript}`, 'user'); processAndRespond(finalTranscript || interimTranscript);
                             }
                         }, SILENCE_TIMEOUT);
                     } else {
-                        const transcript = event.results[0][0].transcript;
-                        ui.userInput.value = transcript; processAndRespond(transcript);
+                        const transcript = event.results[0][0].transcript; ui.userInput.value = transcript; processAndRespond(transcript);
                     }
                 };
                 
                 recognition.onend = () => {
-                    if (isLiveModeActive) {
-                        if (!isSpeaking) { try { recognition.start(); } catch(e) {} }
+                    if (isLiveModeActive) { if (!isSpeaking) { try { recognition.start(); } catch(e) {} }
                     } else {
                         ui.micBtn.classList.remove('recording'); ui.micBtn.disabled = false;
                         if(ui.userInput.value === '') { setEmotion('neutral', false); updateStatus('state', 'Online'); }
@@ -1555,22 +1418,14 @@
                 };
 
                 recognition.onerror = (event) => { if (event.error !== 'no-speech' && isLiveModeActive) stopLiveConversation(); };
-            } else {
-                ui.micBtn.style.display = 'none'; ui.modeBtns.live_conversation.style.display = 'none';
-            }
+            } else { ui.micBtn.style.display = 'none'; ui.modeBtns.live_conversation.style.display = 'none'; }
 
             setupPanelDragging(ui.chatHeader, ui.chatContainer, 'chat'); setupPanelDragging(ui.videoHeader, ui.videoPanel, 'video');
             setupPanelDragging(ui.modePanelHeader, ui.modePanel, 'mode'); setupPanelDragging(ui.chatHead, ui.chatHead, 'chatHead');
             
-            ui.layoutDefaultBtn.addEventListener('click', () => {
-                ui.chatContainer.style.top = 'calc(100vh - 50vh - 20px)'; ui.chatContainer.style.left = 'calc(100vw - 500px - 20px)'; ui.chatContainer.style.width = '500px'; ui.chatContainer.style.height = '50vh';
-            });
-            ui.layoutVerticalBtn.addEventListener('click', () => {
-                ui.chatContainer.style.top = '50vh'; ui.chatContainer.style.left = '0px'; ui.chatContainer.style.width = '100vw'; ui.chatContainer.style.height = '50vh';
-            });
-            ui.layoutHorizontalBtn.addEventListener('click', () => {
-                ui.chatContainer.style.top = '0px'; ui.chatContainer.style.left = '50vw'; ui.chatContainer.style.width = '50vw'; ui.chatContainer.style.height = '100vh';
-            });
+            ui.layoutDefaultBtn.addEventListener('click', () => { ui.chatContainer.style.top = 'calc(100vh - 50vh - 20px)'; ui.chatContainer.style.left = 'calc(100vw - 500px - 20px)'; ui.chatContainer.style.width = '500px'; ui.chatContainer.style.height = '50vh'; });
+            ui.layoutVerticalBtn.addEventListener('click', () => { ui.chatContainer.style.top = '50vh'; ui.chatContainer.style.left = '0px'; ui.chatContainer.style.width = '100vw'; ui.chatContainer.style.height = '50vh'; });
+            ui.layoutHorizontalBtn.addEventListener('click', () => { ui.chatContainer.style.top = '0px'; ui.chatContainer.style.left = '50vw'; ui.chatContainer.style.width = '50vw'; ui.chatContainer.style.height = '100vh'; });
 
             ui.container.addEventListener('mousedown', (e) => {
                 if (!robotDragMode || !androidGroup) return;
@@ -1624,9 +1479,7 @@
             unlockTTS();
             isLiveModeActive = true; currentMode = 'live_conversation';
             Object.values(ui.modeBtns).forEach(btn => btn.classList.remove('active')); ui.modeBtns.live_conversation.classList.add('active');
-            
             ui.inputContainer.style.display = 'none'; ui.liveModeIndicator.style.display = 'flex'; ui.suggestedPrompts.style.display = 'none'; ui.voiceSelector.style.display = 'none';
-            
             recognition.continuous = true; recognition.interimResults = true; 
             try { recognition.start(); } catch(e) {} 
             addMessage('Microfone neural escutando.', 'system');
@@ -1637,15 +1490,13 @@
             isLiveModeActive = false; 
             try { recognition.stop(); } catch(e) {} 
             if (currentAudioSource) currentAudioSource.stop();
-            
             ui.inputContainer.style.display = 'flex'; ui.liveModeIndicator.style.display = 'none'; ui.suggestedPrompts.style.display = 'flex'; ui.voiceSelector.style.display = 'block';
-
             setMode('chat'); addMessage('Escuta em tempo real desativada.', 'system');
         }
 
         function setupPanelDragging(header, panel, type) {
             header.addEventListener('mousedown', (e) => {
-                if (e.target.closest('.collapse-btn')) return;
+                if (e.target.closest('.collapse-btn') || e.target.closest('#video-close')) return;
                 let isDragging = false;
                 if (type === 'chat') isDragging = isDraggingChat = true; if (type === 'video') isDragging = isDraggingVideo = true; if (type === 'mode') isDragging = isDraggingModePanel = true; if (type === 'chatHead') isDragging = isDraggingChatHead = true;
 
@@ -1673,27 +1524,23 @@
             ui.confirmYesBtn.addEventListener('click', yesHandler); ui.confirmNoBtn.addEventListener('click', noHandler);
         }
 
-        // CARREGA E MAPEIA AS VOZES REAIS DO SEU COMPUTADOR/TELEMÓVEL (SOTA)
         function populateVoiceSelector() {
             if (!('speechSynthesis' in window)) return;
             browserVoices = window.speechSynthesis.getVoices();
             if (browserVoices.length === 0) return; 
 
             ui.voiceSelector.innerHTML = '';
-            
-            // Filtra primeiro as vozes em Português
             let ptVoices = browserVoices.filter(v => v.lang.startsWith('pt'));
             if (ptVoices.length === 0) ptVoices = browserVoices; 
 
             ptVoices.forEach((voice, index) => {
                 const option = document.createElement('option');
                 option.textContent = `${voice.name} (${voice.lang})`; 
-                option.value = index; // Guarda a posição exata da voz real no navegador
+                option.value = browserVoices.indexOf(voice); 
                 ui.voiceSelector.appendChild(option);
             });
         }
         
-        // Garante que a lista de vozes reais seja carregada assim que o navegador as disponibilizar
         if ('speechSynthesis' in window) {
             window.speechSynthesis.onvoiceschanged = populateVoiceSelector;
         }
