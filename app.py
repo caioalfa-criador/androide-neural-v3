@@ -25,7 +25,8 @@ logging.basicConfig(
 logger = logging.getLogger("AndroideNeural")
 
 HF_TOKEN = os.environ.get("HF_TOKEN", "").strip()
-# Rota oficial de inferência atualizada (API Gateway)
+
+# ⚡ ROTA UNIVERSAL SOTA (Sem redirecionamentos legados)
 HF_BASE = "https://router.huggingface.co/hf-inference"
 
 MODELS = {
@@ -58,11 +59,12 @@ else:
 # ───────────────────────────────────────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # httpx não segue redirecionamentos por padrão (evita cair no api-inference)
     limits = httpx.Limits(max_keepalive_connections=20, max_connections=40)
     timeout = httpx.Timeout(HF_TIMEOUT_TOTAL, connect=HF_TIMEOUT_CONNECT)
-    app.state.http_client = httpx.AsyncClient(timeout=timeout, limits=limits)
+    app.state.http_client = httpx.AsyncClient(timeout=timeout, limits=limits, follow_redirects=False)
     app.state.hf_sem = asyncio.Semaphore(MAX_CONCURRENCY)
-    logger.info("HTTPX AsyncClient + Semáforo inicializados.")
+    logger.info("HTTPX AsyncClient + Semáforo inicializados. (SOTA Routing Active)")
     yield
     await app.state.http_client.aclose()
     logger.info("HTTPX AsyncClient encerrado com sucesso.")
@@ -124,32 +126,18 @@ def _normalize_messages(messages: List[Dict[str, str]]) -> List[Dict[str, str]]:
         out.append({"role": role, "content": content})
     return out
 
-def _messages_to_prompt(messages: List[Dict[str, str]]) -> str:
-    parts = []
-    for m in messages:
-        r = m["role"]
-        c = m["content"]
-        if r == "system":
-            parts.append(f"[SYSTEM]\n{c}")
-        elif r == "user":
-            parts.append(f"[USER]\n{c}")
-        else:
-            parts.append(f"[ASSISTANT]\n{c}")
-    return "\n\n".join(parts) + "\n\n[ASSISTANT]\n"
-
 async def _hf_request_with_retries(
     client: httpx.AsyncClient,
     method: str,
     url: str,
     headers: Dict[str, str],
     json_payload: Optional[Dict[str, Any]] = None,
-    data_payload: Any = None,
     max_retries: int = HF_MAX_RETRIES,
 ) -> httpx.Response:
     last_err: Optional[Exception] = None
     for attempt in range(1, max_retries + 1):
         try:
-            resp = await client.request(method, url, headers=headers, json=json_payload, data=data_payload)
+            resp = await client.request(method, url, headers=headers, json=json_payload)
 
             if resp.status_code in (429, 503, 504):
                 retry_after = resp.headers.get("Retry-After")
@@ -186,7 +174,7 @@ async def _hf_request_with_retries(
     raise Exception(f"Falha após {max_retries} tentativas. Último erro: {last_err}")
 
 # ───────────────────────────────────────────────────────────────────────────────
-# HF CHAT (OpenAI-like + fallback HF classic)
+# HF CHAT (API UNIVERSAL V1 - SOTA)
 # ───────────────────────────────────────────────────────────────────────────────
 async def call_hf_chat(
     client: httpx.AsyncClient,
@@ -204,9 +192,10 @@ async def call_hf_chat(
 
     messages = _normalize_messages(messages)
 
-    # Nova arquitetura de rota exige o 'model' no payload para o gateway direcionar corretamente
-    url_openai_like = f"{HF_BASE}/models/{MODELS['chat']}/v1/chat/completions"
-    payload_openai_like = {
+    # ⚡ Endpoint Universal Oficial. NÃO injetamos o modelo na URL para evitar Redirects fantasmas.
+    url_unified_v1 = f"{HF_BASE}/v1/chat/completions"
+    
+    payload = {
         "model": MODELS['chat'], 
         "messages": messages,
         "max_tokens": max_tokens,
@@ -214,42 +203,15 @@ async def call_hf_chat(
         "top_p": 0.9,
     }
 
-    url_hf_classic = f"{HF_BASE}/models/{MODELS['chat']}"
-    prompt = _messages_to_prompt(messages)
-    payload_hf_classic = {
-        "inputs": prompt,
-        "parameters": {
-            "max_new_tokens": max_tokens,
-            "temperature": 0.7,
-            "top_p": 0.9,
-            "return_full_text": False,
-        },
-        "options": {
-            "wait_for_model": True
-        }
-    }
-
     async with sem:
-        try:
-            resp = await _hf_request_with_retries(
-                client, "POST", url_openai_like, headers, json_payload=payload_openai_like
-            )
-            data = resp.json()
-            return data["choices"][0]["message"]["content"].strip()
-        except Exception as e:
-            logger.warning(f"OpenAI-like falhou, fallback para HF classic. Motivo: {e}")
-
-        resp2 = await _hf_request_with_retries(
-            client, "POST", url_hf_classic, headers, json_payload=payload_hf_classic
+        # Removido o fallback legado que estava quebrando o código
+        resp = await _hf_request_with_retries(
+            client, "POST", url_unified_v1, headers, json_payload=payload
         )
-        data2 = resp2.json()
-
-        if isinstance(data2, list) and data2 and isinstance(data2[0], dict):
-            return str(data2[0].get("generated_text", "")).strip()
-        if isinstance(data2, dict) and "generated_text" in data2:
-            return str(data2["generated_text"]).strip()
-
-        return str(data2).strip()
+        data = resp.json()
+        
+        # O Gateway V1 retorna sempre a estrutura padrão OpenAI
+        return data["choices"][0]["message"]["content"].strip()
 
 # ───────────────────────────────────────────────────────────────────────────────
 # WEB SEARCH (DDG + Wikipedia fallback)
