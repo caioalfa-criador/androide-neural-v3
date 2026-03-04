@@ -26,8 +26,8 @@ logger = logging.getLogger("AndroideNeural")
 
 HF_TOKEN = os.environ.get("HF_TOKEN", "").strip()
 
-# ⚡ ROTA UNIVERSAL SOTA (Sem redirecionamentos legados)
-HF_BASE = "https://router.huggingface.co/hf-inference"
+# ⚡ ROTA UNIVERSAL SOTA (Corrigida: Exclusivamente OpenAI-compatible, sem path injectors)
+HF_BASE = "https://router.huggingface.co"
 
 MODELS = {
     "chat": os.environ.get("HF_CHAT_MODEL", "Qwen/Qwen2.5-7B-Instruct"),
@@ -59,7 +59,6 @@ else:
 # ───────────────────────────────────────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # httpx não segue redirecionamentos por padrão (evita cair no api-inference)
     limits = httpx.Limits(max_keepalive_connections=20, max_connections=40)
     timeout = httpx.Timeout(HF_TIMEOUT_TOTAL, connect=HF_TIMEOUT_CONNECT)
     app.state.http_client = httpx.AsyncClient(timeout=timeout, limits=limits, follow_redirects=False)
@@ -192,7 +191,7 @@ async def call_hf_chat(
 
     messages = _normalize_messages(messages)
 
-    # ⚡ Endpoint Universal Oficial. NÃO injetamos o modelo na URL para evitar Redirects fantasmas.
+    # ⚡ Endpoint Universal Oficial. (Caminho SOTA limpo)
     url_unified_v1 = f"{HF_BASE}/v1/chat/completions"
     
     payload = {
@@ -204,13 +203,11 @@ async def call_hf_chat(
     }
 
     async with sem:
-        # Removido o fallback legado que estava quebrando o código
         resp = await _hf_request_with_retries(
             client, "POST", url_unified_v1, headers, json_payload=payload
         )
         data = resp.json()
         
-        # O Gateway V1 retorna sempre a estrutura padrão OpenAI
         return data["choices"][0]["message"]["content"].strip()
 
 # ───────────────────────────────────────────────────────────────────────────────
