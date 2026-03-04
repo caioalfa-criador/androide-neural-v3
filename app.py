@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -210,7 +210,18 @@ async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, 
         logger.error(f"Falha na busca web profunda: {str(e)}")
         return {"text": f"Ocorreu uma falha no sistema de busca neural. Erro: {str(e)}", "sources": []}
 
-# --- ENDPOINTS DA API ---
+# --- ENDPOINTS DA API E ROTAS ---
+
+@app.get("/")
+async def serve_frontend():
+    """Serve a interface principal (index.html) diretamente na raiz do servidor."""
+    index_path = Path(__file__).parent / "index.html"
+    if index_path.exists():
+        return FileResponse(index_path)
+    return HTMLResponse(
+        content="<h1>Interface Não Encontrada</h1><p>Certifique-te de que o ficheiro <code>index.html</code> está na mesma pasta que o ficheiro <code>app.py</code>.</p>", 
+        status_code=404
+    )
 
 @app.get("/api/health")
 async def health_check():
