@@ -28,7 +28,7 @@ HF_TOKEN = os.environ.get("HF_TOKEN", "")
 # --- ESTRATÉGIA DE MODELOS DE ALTA DISPONIBILIDADE ---
 MODELS = {
     "chat": "Qwen/Qwen2.5-7B-Instruct",
-    "image_generation": "black-forest-labs/FLUX.1-schnell" # Modelo FLUX 1 configurado
+    "image_generation": "stabilityai/stable-diffusion-xl-base-1.0" # SDXL SOTA altamente disponível (Substituindo FLUX 1 que retornou 410)
 }
 
 # --- LIFESPAN E CONNECTION POOLING ---
@@ -301,20 +301,19 @@ async def api_search(request: Request, body: SearchRequest):
 
 @app.post("/api/image/generate")
 async def api_image_generate(request: Request, body: ImageGenerateRequest):
-    """Endpoint que intercepta requisições de design visual e injeta no Flux 1."""
+    """Endpoint que intercepta requisições de design visual e injeta no modelo."""
     client = request.app.state.http_client
     try:
-        # CORREÇÃO SOTA: O modelo FLUX.1-schnell utiliza o T5-XXL e prefere descrições em linguagem natural.
-        # Adicionar tags no estilo SD1.5 (8k, masterpiece) degrada a performance do FLUX.
-        logger.info(f"Iniciando geração Flux 1 para: {body.prompt}")
+        # CORREÇÃO SOTA: O modelo SDXL compreende bem linguagem natural.
+        logger.info(f"Iniciando geração de imagem ({MODELS['image_generation']}) para: {body.prompt}")
         
         image_b64_url = await call_hf_image_generation(client, body.prompt)
         
         # O frontend renderiza através da tag image
         return JSONResponse(content={"image": image_b64_url})
     except Exception as e:
-        logger.error(f"Flux 1 Inference Error: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Erro no processamento da imagem Flux 1: {str(e)}")
+        logger.error(f"Image Inference Error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Erro no processamento da imagem: {str(e)}")
 
 # Fallback final de Inicialização via CLI (para quem usa `python app.py`)
 if __name__ == "__main__":
