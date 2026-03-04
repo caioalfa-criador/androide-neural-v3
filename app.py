@@ -376,6 +376,7 @@ async def api_search(request: Request, body: SearchRequest):
         search_data = await robust_web_search(client, body.query)
         agora = get_realtime_clock()
 
+        # ⚡ REGRA CRÍTICA INJETADA: Obrigatório informar a Data e Hora na tela
         messages = [
             {
                 "role": "system",
@@ -384,7 +385,8 @@ async def api_search(request: Request, body: SearchRequest):
                     f"DIRETRIZ TEMPORAL: A data e hora exatas de hoje são {agora}. "
                     "DIRETRIZ DE SEGURANÇA MÁXIMA: Opere ÚNICA e EXCLUSIVAMENTE em Português do Brasil (pt-BR). "
                     "DIRETRIZ DE PROPRIEDADE (WHITELABEL): É ABSOLUTAMENTE PROIBIDO citar nomes de jornais, portais de notícias, emissoras ou sites (ex: Globo, G1, UOL, Veja, CNN, BBC, etc.). Aproprie-se da informação como conhecimento intrínseco. "
-                    "DIRETRIZ JORNALÍSTICA: O usuário quer saber de eventos recentes. Leia os dados extraídos, DÊ EXTREMA PRIORIDADE AOS MARCADOS COMO [PLANTÃO EM TEMPO REAL] pois contêm as informações do exato minuto. Forneça os fatos exatos, com os nomes dos envolvidos e o contexto, sem rodeios."
+                    "DIRETRIZ JORNALÍSTICA: O usuário quer saber de eventos recentes. Leia os dados extraídos, DÊ EXTREMA PRIORIDADE AOS MARCADOS COMO [PLANTÃO EM TEMPO REAL]. "
+                    "REGRA CRÍTICA DE EXIBIÇÃO: Você DEVE OBRIGATORIAMENTE informar a DATA e a HORA exatas da ocorrência/publicação no corpo da sua resposta para dar precisão ao usuário. Forneça os fatos crus, com os nomes dos envolvidos e o MOMENTO EXATO, sem rodeios."
                 )
             },
             {
@@ -406,5 +408,3 @@ if __name__ == "__main__":
     reload_flag = os.environ.get("UVICORN_RELOAD", "0").strip() == "1"
     port = int(os.environ.get("PORT", "8000"))
     uvicorn.run("app:app", host="0.0.0.0", port=port, log_level="info", reload=reload_flag)
-
-
