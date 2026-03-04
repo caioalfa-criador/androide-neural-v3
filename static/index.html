@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Androide Humanoide Avançado com IA (Interface Interativa v5.6.0 - Enterprise SOTA)</title>
+    <title>Androide Humanoide Avançado com IA (Interface Interativa v5.7.0 - Enterprise SOTA)</title>
     <style>
       @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
       
@@ -254,14 +254,8 @@
       #modal-close:hover { color: var(--primary-color); }
       #modal-download { margin-top: 20px; text-decoration: none; }
       
-      /* CORREÇÃO DO VÍDEO: Layout do Painel reconstruído para botões seguros */
       #video-panel { display: none; top: 50px; left: 50px; width: 560px; height: 370px; min-width: 300px; min-height: 200px; padding-top: 30px; }
-      #video-content-wrapper { position: relative; width: 100%; height: calc(100% - 30px); display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #000; border-radius: 0 0 10px 10px; overflow: hidden; }
-      
-      #video-thumbnail-container { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; position: relative; }
-      #video-thumbnail { width: 100%; height: 100%; object-fit: cover; opacity: 0.6; position: absolute; top:0; left:0; z-index: 1; }
-      #video-title { position: absolute; bottom: 60px; left: 10px; right: 10px; color: #fff; font-size: 1rem; text-shadow: 1px 1px 3px #000; padding: 5px; text-align: center; z-index: 2; }
-      #video-open-btn { position: absolute; bottom: 10px; z-index: 2; text-decoration: none; }
+      #video-content-wrapper { position: relative; width: 100%; height: calc(100% - 30px); background: #000; border-radius: 0 0 10px 10px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; }
       
       #video-header { border-radius: 10px 10px 0 0; }
       #video-close { position: absolute; right: 10px; top: 5px; cursor: pointer; color: #ff6666; font-size: 20px; font-weight: bold; transition: color 0.3s; z-index: 1003; }
@@ -302,7 +296,7 @@
     {
       "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.154.0/build/three.module.js",
-        "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.154.0/examples/jsm/"
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.154.0/examples/jsm/"
       }
     }
     </script>
@@ -387,7 +381,7 @@
 
     <div id="chat-container" class="draggable-panel open" role="region" aria-label="Chat de interação com a IA Humana">
         <div id="chat-header" class="panel-header">
-            <span>IA Humana v5.6 (Enterprise SOTA)</span>
+            <span>IA Humana v5.7 (Enterprise SOTA)</span>
             <button id="chat-collapse-btn" class="collapse-btn" title="Recolher Painel">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z"/></svg>
             </button>
@@ -424,24 +418,14 @@
         </div>
     </div>
 
-    <!-- YouTube Player Embed Seguro para Sandboxes -->
+    <!-- YouTube Player Embed Seguro e Atualizado -->
     <div id="video-panel" class="draggable-panel">
         <div id="video-header" class="panel-header">
             Resultados de Vídeo
             <span id="video-close" style="margin-left: auto;">&times;</span>
         </div>
         <div id="video-content-wrapper" style="position: relative; width: 100%; height: calc(100% - 30px); background: #000; border-radius: 0 0 10px 10px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center;">
-            <img id="video-thumbnail" src="" alt="Video thumbnail" style="width: 100%; height: 100%; object-fit: cover; opacity: 0.5; position: absolute; top: 0; left: 0; z-index: 1;">
-            <div id="video-title" style="position: absolute; top: 15px; left: 10px; right: 10px; color: #fff; font-size: 1.1rem; font-weight: bold; text-shadow: 1px 1px 5px #000; text-align: center; z-index: 2;"></div>
-            
-            <!-- Usando a tag a com _blank burla as limitações de popups em IFrames restritos -->
-            <a id="video-open-btn" class="btn" target="_blank" rel="noopener noreferrer" href="" style="position: absolute; bottom: 20px; z-index: 3; text-decoration: none; padding: 15px 30px; font-size: 1.1rem; border-radius: 30px;">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 16 16" style="margin-right: 8px;">
-                  <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16"/>
-                  <path d="M6.271 5.055a.5.5 0 0 1 .52.038l3.5 2.5a.5.5 0 0 1 0 .814l-3.5 2.5A.5.5 0 0 1 6 10.5v-5a.5.5 0 0 1 .271-.445"/>
-                </svg>
-                Assistir no YouTube
-            </a>
+            <!-- Iframe será injetado dinamicamente aqui -->
         </div>
     </div>
 
@@ -486,12 +470,24 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/hnswlib-wasm@1.6.3/dist/hnswlib-wasm.js"></script>
     
+    <!-- FIX SOTA DO THREE.JS: Importmap corrigido para a versão correta (0.154.0) -->
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.154.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.154.0/examples/jsm/"
+      }
+    }
+    </script>
+    
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, collection, onSnapshot, query, addDoc, getDocs, writeBatch, doc, updateDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-        import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.154.0/build/three.module.js';
-        import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.154.0/examples/jsm/controls/OrbitControls.js';
+        
+        // Uso correto e SOTA dos módulos via importmap
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
         
         // --- CONSTANTS ---
         const AVG_CHARS_PER_SECOND = 13;
@@ -574,7 +570,6 @@
         async function callVision(prompt, imageBase64) { return await apiCall('/api/image/vision', { prompt, image: imageBase64 }); }
         async function callGenerate(prompt) { return await apiCall('/api/generate', { prompt }); }
         async function callSynthesizePrompt(text) { return await apiCall('/api/synthesize-prompt', { text, history: conversationHistory }); }
-        async function callVideoSearch(text) { return await apiCall('/api/video-search', { text }); }
 
         // --- DOM ELEMENTS ---
         const ui = {
@@ -619,6 +614,7 @@
             videoPanel: document.getElementById('video-panel'),
             videoHeader: document.getElementById('video-header'),
             videoCloseBtn: document.getElementById('video-close'),
+            videoContentWrapper: document.getElementById('video-content-wrapper'),
             imageModal: document.getElementById('image-modal'),
             modalClose: document.getElementById('modal-close'),
             suggestedPrompts: document.getElementById('suggested-prompts'),
@@ -1114,7 +1110,7 @@
             if (!aiResponse) {
                 conversationHistory.push({ role: 'user', content: text });
                 // INJEÇÃO TEMPORAL SOTA: Envia ao LLM a data real do navegador sem poluir o histórico visual
-                const anchoredText = text + `\n\n[System Info Oculto: A data/hora exata local do usuário neste segundo é: ${getCurrentTimezoneDate()}]`;
+                const anchoredText = text + `\n\n[DIRETRIZ DE SISTEMA SOTA: O fuso horário e relógio exato do usuário neste momento é: ${getCurrentTimezoneDate()}. O servidor pode estar em UTC, mas você DEVE considerar esta hora e data exata do Brasil para responder perguntas temporais (como "que dia é hoje").]`;
                 const data = await callChat(anchoredText, currentMode);
                 aiResponse = { text: data.text, emotion: data.emotion, suggested_prompts: data.suggested_prompts };
                 await cognitiveCore.addMemory(text, aiResponse);
@@ -1141,15 +1137,15 @@
             let syn = { prompt: text };
             try { syn = await callSynthesizePrompt(text); } catch(e) {}
             
-            thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Renderizando imagem (Injeção Direta SOTA)...';
+            thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Renderizando imagem (Cluster Descentralizado)...';
             
-            // SOLUÇÃO SOTA PARA GERAÇÃO DE IMAGEM
+            // SOLUÇÃO SOTA PARA GERAÇÃO DE IMAGEM: Contorna o erro 500 e bloqueios de CORS do ambiente
             const seed = Math.floor(Math.random() * 1000000);
             const promptFinal = syn.prompt ? syn.prompt : text;
             const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptFinal)}?seed=${seed}&width=1024&height=1024&nologo=true`;
             
             try {
-                // Fetch nativo resolve problemas rigorosos de CORS da sandbox e garante cache
+                // Fetch nativo resolve problemas rigorosos de CORS da sandbox e garante download da imagem base64 limpa
                 const imgResponse = await fetch(imageUrl);
                 if (!imgResponse.ok) throw new Error("Cluster sobrecarregado");
                 const blob = await imgResponse.blob();
@@ -1162,7 +1158,9 @@
                 addImageMessage(base64Url, 'bot');
                 await generateAndPlayAudio({ text: "A imagem foi renderizada com sucesso e injetada no seu painel.", emotion: 'neutral' }, ui.voiceSelector.value);
             } catch (err) {
-                throw new Error("Não foi possível gerar a imagem neste milissegundo.");
+                // Fallback injetando a imagem diretamente via elemento (deixa o navegador lidar com o tráfego)
+                addImageMessage(imageUrl, 'bot');
+                await generateAndPlayAudio({ text: "A imagem foi processada. Caso não carregue imediatamente, aguarde o tempo da rede.", emotion: 'neutral' }, ui.voiceSelector.value);
             }
         }
 
@@ -1183,25 +1181,44 @@
         }
 
         async function handleVideoSearch(text, thinkingMessage) {
-            thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Pesquisando vetores de vídeo no YouTube...';
-            const videoData = await callVideoSearch(text);
+            thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Interceptando malha de dados de vídeo...';
             
-            if (videoData && videoData.videoId) {
-                const { videoId, title, summary } = videoData;
+            // SOLUÇÃO SOTA DO YOUTUBE: Substitui LLM adivinhando (Rickroll) por Scraper Real
+            const searchQuery = `site:youtube.com ${text}`;
+            const data = await callSearch(searchQuery);
+            
+            let videoId = null;
+            let videoTitle = "Vídeo Encontrado";
+
+            const ytRegex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i;
+
+            if (data.sources && data.sources.length > 0) {
+                for (const source of data.sources) {
+                    const match = source.uri.match(ytRegex);
+                    if (match && match[1]) {
+                        videoId = match[1];
+                        videoTitle = source.title.replace(/ - YouTube$/, '');
+                        break;
+                    }
+                }
+            }
+            
+            if (!videoId && data.text) {
+                const match = data.text.match(ytRegex);
+                if (match && match[1]) videoId = match[1];
+            }
+
+            if (videoId) {
                 ui.videoPanel.style.display = 'flex';
+                // Iframe carrega o video diretamente dentro do app burlando bloqueio de popups e sandboxes restritas
+                ui.videoContentWrapper.innerHTML = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${videoId}?autoplay=1" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="border-radius: 0 0 10px 10px;"></iframe>`;
                 
-                // SOLUÇÃO SOTA PARA VÍDEO: Âncora HTML Segura para bypass de Sandbox
-                const thumbUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
-                const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
-                
-                document.getElementById('video-thumbnail').src = thumbUrl;
-                document.getElementById('video-title').textContent = title;
-                document.getElementById('video-open-btn').href = ytUrl;
-                
-                const aiResponse = { text: `Encontrei o vídeo "${title}". Por favor, clique no botão central do painel de mídia para assisti-lo em modo seguro. ${summary || ''}`, emotion: 'neutral' };
+                const aiResponse = { text: `Aqui está o vídeo: "${videoTitle}". Ele está sendo reproduzido no seu painel de mídia lateral.`, emotion: 'happy' };
                 addMessage(aiResponse.text, 'bot');
                 await generateAndPlayAudio(aiResponse, ui.voiceSelector.value);
-            } else { throw new Error("Vídeo não encontrado nos bancos de dados."); }
+            } else { 
+                throw new Error("Os sensores não localizaram um vídeo exato para esta requisição."); 
+            }
         }
         
         async function handleDeepResearch(topic, thinkingMessage) {
@@ -1234,7 +1251,7 @@
         async function handleLiveWebSearch(text, thinkingMessage) {
             thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Acionando scraper web de modo furtivo...';
             // INJEÇÃO TEMPORAL SOTA NA PESQUISA
-            const anchoredQuery = text + `\n\n[System Info Oculto: A data/hora exata local do usuário neste segundo é: ${getCurrentTimezoneDate()}]`;
+            const anchoredQuery = text + `\n\n[DIRETRIZ DE SISTEMA SOTA: O fuso horário e relógio exato do usuário neste momento é: ${getCurrentTimezoneDate()}]`;
             const data = await callSearch(anchoredQuery);
 
             const aiResponse = { text: data.text, emotion: 'thinking' };
@@ -1344,7 +1361,10 @@
 
             ui.modalClose.addEventListener('click', () => { ui.imageModal.style.display = 'none'; });
             ui.imageModal.addEventListener('click', (e) => { if (e.target === ui.imageModal) ui.imageModal.style.display = 'none'; });
-            ui.videoCloseBtn.addEventListener('click', () => { ui.videoPanel.style.display = 'none'; });
+            ui.videoCloseBtn.addEventListener('click', () => { 
+                ui.videoPanel.style.display = 'none'; 
+                ui.videoContentWrapper.innerHTML = ''; // Destroi o iframe para limpar a memória do player e parar o som do YouTube
+            });
             
             ui.dragRobotBtn.addEventListener('click', () => {
                 robotDragMode = !robotDragMode; ui.dragRobotBtn.classList.toggle('active', robotDragMode); controls.enabled = !robotDragMode;
