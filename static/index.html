@@ -927,6 +927,18 @@
             scene.add(rimLight);
         }
 
+        // CORREÇÃO ADICIONADA: Inicia o motor de física que estava faltando
+        function initializePhysics() {
+            physicsWorld = new OIMO.World({ 
+                timestep: 1/60, iterations: 8, broadphase: 2, worldscale: 1, random: true, info: false 
+            });
+            const ground = physicsWorld.add({ type:'plane', size:[100, 1, 100], pos:[0,-3,0], rot:[0,0,0] });
+            androidBody = physicsWorld.add({
+                type:'sphere', size:[4], pos:[0,0,0], rot:[0,0,0], move:true, density: 1, friction: 0.2, restitution: 0.2, belongsTo: 1, collidesWith: 0xffffffff
+            });
+            physicsWorld.add({ type: 'jointBall', body1: ground, body2: androidBody, pos1: [0, 0, 0], pos2: [0, -5, 0], collision: false });
+        }
+
         function createAdvancedAndroid() {
             androidGroup = new THREE.Group();
             scene.add(androidGroup);
