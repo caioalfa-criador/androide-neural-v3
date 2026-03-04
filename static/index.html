@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Androide Humanoide Avançado com IA (Interface Interativa v5.3.0 - Enterprise)</title>
+    <title>Androide Humanoide Avançado com IA (Interface Interativa v5.4.0 - Enterprise Audio)</title>
     <style>
       @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
       
@@ -29,7 +29,6 @@
         color: var(--text-color);
       }
 
-      /* CORREÇÃO DO EFEITO OVO: Bloqueio rigoroso do viewport */
       #canvas-container {
         position: absolute;
         top: 0;
@@ -185,7 +184,7 @@
       .mode-btn.active { background: var(--primary-color); color: var(--background-dark); box-shadow: 0 0 10px rgba(0, 170, 255, 0.5); }
       .mode-btn:hover:not(.active) { background: rgba(0, 170, 255, 0.2); }
 
-      #voice-selector { background: rgba(0, 170, 255, 0.1); color: var(--primary-color); border: 1px solid var(--primary-color); border-radius: 5px; padding: 5px; font-family: var(--font-family); width: 100%; }
+      #voice-selector { background: rgba(0, 170, 255, 0.1); color: var(--primary-color); border: 1px solid var(--primary-color); border-radius: 5px; padding: 5px; font-family: var(--font-family); width: 100%; margin-bottom: 5px;}
 
       #image-upload-container { text-align: center; padding: 0 15px; display: flex; gap: 10px; align-items: center; justify-content: center; }
       #image-preview { max-width: 80px; max-height: 80px; border-radius: 5px; border: 1px dashed var(--primary-color); margin-top: 5px; object-fit: cover; }
@@ -387,7 +386,7 @@
 
     <div id="chat-container" class="draggable-panel open" role="region" aria-label="Chat de interação com a IA Humana">
         <div id="chat-header" class="panel-header">
-            <span>IA Humana v5.3 (Enterprise Secure)</span>
+            <span>IA Humana v5.4 (Enterprise Audio)</span>
             <button id="chat-collapse-btn" class="collapse-btn" title="Recolher Painel">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z"/></svg>
             </button>
@@ -397,7 +396,7 @@
             <div id="chat-footer">
                 <div id="main-chat-area">
                     <div id="suggested-prompts"></div>
-                    <select id="voice-selector"></select>
+                    <select id="voice-selector" title="Escolha a voz do motor neural"></select>
                     <div id="image-upload-container" style="display: none;">
                         <input type="file" id="image-upload" accept="image/*" style="display: none;">
                         <label for="image-upload" class="btn">Carregar Imagem</label>
@@ -424,7 +423,6 @@
         </div>
     </div>
 
-    <!-- Video Panel -->
     <div id="video-panel" class="draggable-panel">
         <div id="video-header" class="panel-header">
             Player de Vídeo
@@ -440,14 +438,12 @@
         </div>
     </div>
 
-    <!-- Image Modal -->
     <div id="image-modal">
         <span id="modal-close">&times;</span>
         <img id="modal-image" alt="Imagem em tela cheia">
         <a id="modal-download" class="btn">Baixar Imagem</a>
     </div>
     
-    <!-- Memory Panel -->
     <div id="memory-panel">
         <h3>Sistema de Memória</h3>
         <div id="memory-stats">
@@ -462,7 +458,6 @@
         </div>
     </div>
 
-    <!-- Confirmation Modal -->
     <div id="confirm-modal">
         <div class="confirm-modal-content">
             <p id="confirm-modal-text"></p>
@@ -532,7 +527,7 @@
         let faceTrackingActive = false;
         let faceDetectionInterval;
         
-        // --- ANIMATION STATE ---
+        // --- ANIMATION & TTS STATE ---
         let currentEmotion = 'neutral', emotionTarget = 'neutral';
         let isSpeaking = false;
         let eyeTargetX = 0, eyeTargetY = 0, eyeCurrentX = 0, eyeCurrentY = 0;
@@ -546,11 +541,14 @@
         // --- PROACTIVE MEMORY STATE ---
         let sentenceEncoderModel = null;
         let proactiveMemoryCandidate = null;
-        let currentUtterance = null; // OTIMIZAÇÃO: Escopo global impede que o Garbage Collector mate o áudio no meio da fala
+        
+        // OTIMIZAÇÃO CRÍTICA TTS: Escopo global impede que o Garbage Collector do Chrome mate o áudio e Trava de Autoplay
+        let currentUtterance = null; 
+        let ttsUnlocked = false;
+        let browserVoices = [];
 
         // ═══════════════════════════════════════════════════════════
         // 🔥 COMUNICAÇÃO SEGURA COM O BACKEND SOTA (APP.PY) 🔥
-        // Removido HF_TOKEN hardcoded para impedir vazamentos e erros 500 directos
         // ═══════════════════════════════════════════════════════════
         async function apiCall(endpoint, body) {
             const resp = await fetch(endpoint, {
@@ -565,27 +563,13 @@
             return await resp.json();
         }
 
-        async function callChat(text, mode) {
-            return await apiCall('/api/chat', { text, history: conversationHistory, mode: mode || currentMode });
-        }
-        async function callSearch(query) {
-            return await apiCall('/api/search', { query });
-        }
-        async function callImageGenerate(prompt) {
-            return await apiCall('/api/image/generate', { prompt });
-        }
-        async function callVision(prompt, imageBase64) {
-            return await apiCall('/api/image/vision', { prompt, image: imageBase64 });
-        }
-        async function callGenerate(prompt) {
-            return await apiCall('/api/generate', { prompt });
-        }
-        async function callSynthesizePrompt(text) {
-            return await apiCall('/api/synthesize-prompt', { text, history: conversationHistory });
-        }
-        async function callVideoSearch(text) {
-            return await apiCall('/api/video-search', { text });
-        }
+        async function callChat(text, mode) { return await apiCall('/api/chat', { text, history: conversationHistory, mode: mode || currentMode }); }
+        async function callSearch(query) { return await apiCall('/api/search', { query }); }
+        async function callImageGenerate(prompt) { return await apiCall('/api/image/generate', { prompt }); }
+        async function callVision(prompt, imageBase64) { return await apiCall('/api/image/vision', { prompt, image: imageBase64 }); }
+        async function callGenerate(prompt) { return await apiCall('/api/generate', { prompt }); }
+        async function callSynthesizePrompt(text) { return await apiCall('/api/synthesize-prompt', { text, history: conversationHistory }); }
+        async function callVideoSearch(text) { return await apiCall('/api/video-search', { text }); }
 
         // --- DOM ELEMENTS ---
         const ui = {
@@ -668,9 +652,7 @@
             varying vec3 vNormal;
             varying vec3 vViewPosition;
             varying vec2 vUv;
-            
             float noise(vec2 st) { return fract(sin(dot(st.xy, vec2(12.9898, 78.233))) * 43758.5453123); }
-
             void main() {
                 vec3 finalColor = baseColor + noise(vUv * 500.0) * 0.02;
                 vec3 viewDirection = normalize(vViewPosition);
@@ -691,24 +673,13 @@
         class CognitiveCore {
             constructor() {
                 this.db = new Dexie('AndroidMemoryDB');
-                this.db.version(1).stores({
-                    memories: '++id, key, value, timestamp, accessCount, vector'
-                });
-                this.userId = null;
-                this.appId = null;
-                this.unsubscribe = null; 
-                this.learningCount = 0;
-                this.memoryIndex = null;
+                this.db.version(1).stores({ memories: '++id, key, value, timestamp, accessCount, vector' });
+                this.userId = null; this.appId = null; this.unsubscribe = null; this.learningCount = 0; this.memoryIndex = null;
             }
 
             async initialize(appId = 'default-app-id') {
                 this.appId = appId;
-                try {
-                    await this.db.open();
-                    await this._buildIndex();
-                } catch (e) {
-                    console.error("Falha ao inicializar Dexie/HNSW:", e);
-                }
+                try { await this.db.open(); await this._buildIndex(); } catch (e) { console.error("Falha ao inicializar Dexie/HNSW:", e); }
             }
             
             async _buildIndex() {
@@ -720,18 +691,12 @@
                     items: [], labels: [],
                     initIndex: function(size) { this.items = []; this.labels = []; },
                     addItems: function(vectors, labels) {
-                        for(let i=0; i<vectors.length; i++) {
-                            this.items.push(vectors[i]);
-                            this.labels.push(labels[i]);
-                        }
+                        for(let i=0; i<vectors.length; i++) { this.items.push(vectors[i]); this.labels.push(labels[i]); }
                     },
                     searchKnn: (vector, k) => {
                         if (this.memoryIndex.items.length === 0) return { neighbors: [], distances: [] };
-                        let dists = this.memoryIndex.items.map((v, i) => {
-                            return { id: this.memoryIndex.labels[i], dist: 1 - this.cosineSimilarity(vector, v) };
-                        });
-                        dists.sort((a,b) => a.dist - b.dist);
-                        let topK = dists.slice(0, k);
+                        let dists = this.memoryIndex.items.map((v, i) => { return { id: this.memoryIndex.labels[i], dist: 1 - this.cosineSimilarity(vector, v) }; });
+                        dists.sort((a,b) => a.dist - b.dist); let topK = dists.slice(0, k);
                         return { neighbors: topK.map(x => x.id), distances: topK.map(x => x.dist) };
                     },
                     getMaxElements: function() { return this.items.length; }
@@ -755,17 +720,10 @@
             async addMemory(key, value) {
                 const vector = await this.getVector(key);
                 if(!vector) return;
-
                 const entry = { key, value, timestamp: Date.now(), accessCount: 1, vector: Array.from(vector) };
                 const id = await this.db.memories.put(entry);
-                
-                if (this.memoryIndex) {
-                    this.memoryIndex.addItems([entry.vector], [id]);
-                }
-                
-                this.learningCount++;
-                this.updateMemoryStats();
-                
+                if (this.memoryIndex) this.memoryIndex.addItems([entry.vector], [id]);
+                this.learningCount++; this.updateMemoryStats();
                 if (this.userId && this.appId && typeof db !== 'undefined') {
                     try {
                         const path = `artifacts/${this.appId}/users/${this.userId}/memories`;
@@ -782,8 +740,7 @@
                 if (result.neighbors && result.neighbors.length > 0) {
                     const memory = await this.db.memories.get(result.neighbors[0]);
                     if(memory && this.cosineSimilarity(vector, memory.vector) > 0.95) { 
-                        memory.accessCount++;
-                        memory.timestamp = Date.now();
+                        memory.accessCount++; memory.timestamp = Date.now();
                         await this.db.memories.put(memory);
                         return memory.value;
                     }
@@ -800,9 +757,7 @@
                 if (result.neighbors && result.neighbors.length > 0) {
                     const bestMatchId = result.neighbors[0];
                     const bestMatch = await this.db.memories.get(bestMatchId);
-                    if (this.cosineSimilarity(textVector, bestMatch.vector) > PROACTIVE_MEMORY_THRESHOLD) {
-                        return bestMatch;
-                    }
+                    if (this.cosineSimilarity(textVector, bestMatch.vector) > PROACTIVE_MEMORY_THRESHOLD) return bestMatch;
                 }
                 return null;
             }
@@ -811,8 +766,7 @@
                 const count = await this.db.memories.count();
                 if (count > SHORT_TERM_MEMORY_LIMIT) {
                     let oldest = await this.db.memories.orderBy('timestamp').first();
-                    await this.db.memories.delete(oldest.id);
-                    await this._buildIndex();
+                    await this.db.memories.delete(oldest.id); await this._buildIndex();
                 }
             }
 
@@ -827,9 +781,7 @@
                         await batch.commit();
                     } catch(e) {}
                 }
-                this.learningCount = 0;
-                await this._buildIndex();
-                this.updateMemoryStats();
+                this.learningCount = 0; await this._buildIndex(); this.updateMemoryStats();
             }
 
             async exportMemories() {
@@ -842,8 +794,7 @@
                 const path = `artifacts/${this.appId}/users/${this.userId}/memories`;
                 this.unsubscribe = onSnapshot(collection(db, path), async snapshot => {
                     const memories = snapshot.docs.map(doc => ({id: doc.id, ...doc.data()}));
-                    await this.db.memories.bulkPut(memories);
-                    await this._buildIndex();
+                    await this.db.memories.bulkPut(memories); await this._buildIndex();
                 }, error => {});
             }
             
@@ -857,9 +808,7 @@
                 if(!vecA || !vecB) return 0;
                 let dotProduct = 0.0, normA = 0.0, normB = 0.0;
                 for (let i = 0; i < vecA.length; i++) {
-                    dotProduct += vecA[i] * vecB[i];
-                    normA += vecA[i] * vecA[i];
-                    normB += vecB[i] * vecB[i];
+                    dotProduct += vecA[i] * vecB[i]; normA += vecA[i] * vecA[i]; normB += vecB[i] * vecB[i];
                 }
                 if (normA === 0 || normB === 0) return 0;
                 return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
@@ -867,14 +816,12 @@
             
             async updateMemoryStats() {
                 const count = await this.db.memories.count();
-                this.learningCount = count;
-                updateStatus('learning', this.learningCount);
+                this.learningCount = count; updateStatus('learning', this.learningCount);
                 document.getElementById('short-term-count').textContent = count;
                 document.getElementById('long-term-count').textContent = 'N/A';
                 document.getElementById('consolidation-count').textContent = 'N/A'; 
             }
         }
-        
         const cognitiveCore = new CognitiveCore();
 
         // --- 3D SETUP & CREATION ---
@@ -887,13 +834,8 @@
             camera.position.set(0, 2, 25);
 
             renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-            
-            // CORREÇÃO CRÍTICA DO OVO: 
-            // 1. Pixel Ratio impede distorção/embaçamento em ecrãs HD (retina/celular).
             renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-            // 2. O terceiro argumento false impede conflito entre atributos CSS e WebGL.
             renderer.setSize(window.innerWidth, window.innerHeight, false);
-            
             renderer.shadowMap.enabled = true;
             renderer.shadowMap.type = THREE.PCFSoftShadowMap;
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -928,12 +870,9 @@
             scene.add(rimLight);
         }
 
-        // CORREÇÃO: Função de física restaurada para resolver o ReferenceError e impedir falha na inicialização
         function initializePhysics() {
             if (typeof OIMO === 'undefined') return;
-            physicsWorld = new OIMO.World({ 
-                timestep: 1/60, iterations: 8, broadphase: 2, worldscale: 1, random: true, info: false 
-            });
+            physicsWorld = new OIMO.World({ timestep: 1/60, iterations: 8, broadphase: 2, worldscale: 1, random: true, info: false });
             const ground = physicsWorld.add({ type:'plane', size:[100, 1, 100], pos:[0,-3,0], rot:[0,0,0] });
             androidBody = physicsWorld.add({
                 type:'sphere', size:[4], pos:[0,0,0], rot:[0,0,0], move:true, density: 1, friction: 0.2, restitution: 0.2, belongsTo: 1, collidesWith: 0xffffffff
@@ -946,13 +885,8 @@
             scene.add(androidGroup);
 
             const androidMaterial = new THREE.ShaderMaterial({
-                uniforms: {
-                    time: { value: 0 },
-                    baseColor: { value: new THREE.Color(0x808090) },
-                    scanlineIntensity: { value: 0.0 }
-                },
-                vertexShader,
-                fragmentShader
+                uniforms: { time: { value: 0 }, baseColor: { value: new THREE.Color(0x808090) }, scanlineIntensity: { value: 0.0 } },
+                vertexShader, fragmentShader
             });
 
             neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.2, 3, 16), androidMaterial);
@@ -981,9 +915,7 @@
             jawGroup.position.set(0, 1.1, 0.4);
             headMesh.add(jawGroup);
 
-            createEyesAndBrows();
-            createEars();
-            createAdvancedMouth(androidMaterial);
+            createEyesAndBrows(); createEars(); createAdvancedMouth(androidMaterial);
             
             const pulseGeo = new THREE.SphereGeometry(4.1, 64, 64);
             const pulseMat = new THREE.MeshBasicMaterial({ color: THINKING_PULSE_COLOR, transparent: true, opacity: 0, depthWrite: false });
@@ -1007,47 +939,26 @@
 
             leftEye = new THREE.Group();
             leftEye.add(new THREE.Mesh(new THREE.SphereGeometry(0.7, 32, 32), scleraMaterial));
-            const iris = new THREE.Mesh(new THREE.SphereGeometry(0.35, 32, 32), irisMaterial);
-            iris.position.z = 0.6;
-            leftEye.add(iris);
-            const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), pupilMaterial);
-            pupil.position.z = 0.61;
-            leftEye.add(pupil);
+            const iris = new THREE.Mesh(new THREE.SphereGeometry(0.35, 32, 32), irisMaterial); iris.position.z = 0.6; leftEye.add(iris);
+            const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), pupilMaterial); pupil.position.z = 0.61; leftEye.add(pupil);
             leftEye.position.set(-eyeX, headMesh.position.y + eyeY, eyeZ);
             androidGroup.add(leftEye);
 
-            rightEye = leftEye.clone(true);
-            rightEye.position.x = eyeX;
-            androidGroup.add(rightEye);
+            rightEye = leftEye.clone(true); rightEye.position.x = eyeX; androidGroup.add(rightEye);
             
             const material = headMesh.material.clone();
             const upperGeo = new THREE.SphereGeometry(0.76, 32, 32, 0, Math.PI * 2, 0, Math.PI / 2.5);
             const lowerGeo = new THREE.SphereGeometry(0.76, 32, 32, 0, Math.PI * 2, Math.PI / 1.8, Math.PI);
             
-            leftUpperEyelid = new THREE.Mesh(upperGeo, material);
-            leftUpperEyelid.position.set(-eyeX, headMesh.position.y + eyeY, eyeZ);
-            androidGroup.add(leftUpperEyelid);
-            leftLowerEyelid = new THREE.Mesh(lowerGeo, material);
-            leftLowerEyelid.position.set(-eyeX, headMesh.position.y + eyeY, eyeZ);
-            androidGroup.add(leftLowerEyelid);
+            leftUpperEyelid = new THREE.Mesh(upperGeo, material); leftUpperEyelid.position.set(-eyeX, headMesh.position.y + eyeY, eyeZ); androidGroup.add(leftUpperEyelid);
+            leftLowerEyelid = new THREE.Mesh(lowerGeo, material); leftLowerEyelid.position.set(-eyeX, headMesh.position.y + eyeY, eyeZ); androidGroup.add(leftLowerEyelid);
             
-            rightUpperEyelid = leftUpperEyelid.clone();
-            rightUpperEyelid.position.x = eyeX;
-            androidGroup.add(rightUpperEyelid);
-            rightLowerEyelid = leftLowerEyelid.clone();
-            rightLowerEyelid.position.x = eyeX;
-            androidGroup.add(rightLowerEyelid);
+            rightUpperEyelid = leftUpperEyelid.clone(); rightUpperEyelid.position.x = eyeX; androidGroup.add(rightUpperEyelid);
+            rightLowerEyelid = leftLowerEyelid.clone(); rightLowerEyelid.position.x = eyeX; androidGroup.add(rightLowerEyelid);
 
             const browGeo = new THREE.CapsuleGeometry(0.2, 1.6, 4, 8);
-            leftBrow = new THREE.Mesh(browGeo, material);
-            leftBrow.position.set(-1.5, headMesh.position.y + 2.2, 3.3);
-            leftBrow.rotation.set(0, Math.PI/2, -Math.PI/14);
-            androidGroup.add(leftBrow);
-
-            rightBrow = leftBrow.clone();
-            rightBrow.position.x = 1.5;
-            rightBrow.rotation.z = Math.PI/14;
-            androidGroup.add(rightBrow);
+            leftBrow = new THREE.Mesh(browGeo, material); leftBrow.position.set(-1.5, headMesh.position.y + 2.2, 3.3); leftBrow.rotation.set(0, Math.PI/2, -Math.PI/14); androidGroup.add(leftBrow);
+            rightBrow = leftBrow.clone(); rightBrow.position.x = 1.5; rightBrow.rotation.z = Math.PI/14; androidGroup.add(rightBrow);
         }
 
         function createAdvancedMouth(material) {
@@ -1059,33 +970,19 @@
             const extrudeSettings = { depth: 0.2, bevelEnabled: true, bevelSegments: 3, steps: 2, bevelSize: 0.05, bevelThickness: 0.05 };
             
             upperLip = new THREE.Mesh(new THREE.ExtrudeGeometry(upperLipShape, extrudeSettings), lipMaterial);
-            upperLip.position.set(0, 0.4, 3.6); 
-            headMesh.add(upperLip);
+            upperLip.position.set(0, 0.4, 3.6); headMesh.add(upperLip);
             
-            const jawYOffset = -0.8; 
-            const jawZOffset = 3.3; 
+            const jawYOffset = -0.8; const jawZOffset = 3.3; 
             const lowerLipShape = new THREE.Shape().moveTo(-1.1, 0).bezierCurveTo(-0.7, -0.5, 0.7, -0.5, 1.1, 0).bezierCurveTo(0.5, 0.1, -0.5, 0.1, -1.1, 0);
             
             lowerLip = new THREE.Mesh(new THREE.ExtrudeGeometry(lowerLipShape, extrudeSettings), lipMaterial);
-            lowerLip.position.set(0, jawYOffset, jawZOffset);
-            jawGroup.add(lowerLip);
+            lowerLip.position.set(0, jawYOffset, jawZOffset); jawGroup.add(lowerLip);
             
-            upperTeeth = createIndividualTeeth(teethMaterial);
-            upperTeeth.position.set(0, 0.15, 3.5); 
-            upperTeeth.visible = false;
-            headMesh.add(upperTeeth);
-            
-            lowerTeeth = createIndividualTeeth(teethMaterial, 8, 0.18, 0.35);
-            lowerTeeth.position.set(0, jawYOffset + 0.2, jawZOffset);
-            lowerTeeth.visible = false;
-            jawGroup.add(lowerTeeth);
+            upperTeeth = createIndividualTeeth(teethMaterial); upperTeeth.position.set(0, 0.15, 3.5); upperTeeth.visible = false; headMesh.add(upperTeeth);
+            lowerTeeth = createIndividualTeeth(teethMaterial, 8, 0.18, 0.35); lowerTeeth.position.set(0, jawYOffset + 0.2, jawZOffset); lowerTeeth.visible = false; jawGroup.add(lowerTeeth);
             
             tongue = new THREE.Mesh(new THREE.SphereGeometry(0.8, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), tongueMaterial);
-            tongue.scale.y = 0.3;
-            tongue.scale.z = 1.2;
-            tongue.position.set(0, jawYOffset + 0.1, jawZOffset - 0.7);
-            tongue.rotation.x = -0.2;
-            jawGroup.add(tongue);
+            tongue.scale.y = 0.3; tongue.scale.z = 1.2; tongue.position.set(0, jawYOffset + 0.1, jawZOffset - 0.7); tongue.rotation.x = -0.2; jawGroup.add(tongue);
         }
 
         function createIndividualTeeth(material, count = 8, width = 0.2, height = 0.4) {
@@ -1096,9 +993,7 @@
                 const toothGeo = new THREE.CapsuleGeometry(width / 2, height - width, 4, 8);
                 const tooth = new THREE.Mesh(toothGeo, material);
                 const angle = (i / (count - 1) - 0.5) * (totalWidth / curveRadius);
-                tooth.position.x = Math.sin(angle) * curveRadius;
-                tooth.position.z = -(Math.cos(angle) * curveRadius - curveRadius);
-                tooth.rotation.y = -angle;
+                tooth.position.x = Math.sin(angle) * curveRadius; tooth.position.z = -(Math.cos(angle) * curveRadius - curveRadius); tooth.rotation.y = -angle;
                 teethGroup.add(tooth);
             }
             return teethGroup;
@@ -1108,45 +1003,25 @@
         function animate() {
             requestAnimationFrame(animate);
             const deltaTime = clock.getDelta();
+            if (physicsWorld && (chineseAnimationMode || isDraggingRobot)) physicsWorld.step();
             
-            if (physicsWorld && (chineseAnimationMode || isDraggingRobot)) {
-                physicsWorld.step();
-            }
-
-            updateBreathing(deltaTime);
-            updateFacialExpression(deltaTime);
-            updateVisemes(deltaTime);
-            updateEyeMovement(deltaTime);
-            updateBlinking(deltaTime);
+            updateBreathing(deltaTime); updateFacialExpression(deltaTime); updateVisemes(deltaTime); updateEyeMovement(deltaTime); updateBlinking(deltaTime);
             
-            if (chineseAnimationMode) {
-                updatePhysicsBasedMovement();
-            } else {
-                if (androidBody && !isDraggingRobot && !androidBody.sleeping) {
-                    androidBody.sleep();
-                }
+            if (chineseAnimationMode) updatePhysicsBasedMovement();
+            else {
+                if (androidBody && !isDraggingRobot && !androidBody.sleeping) androidBody.sleep();
                 updateHeadIdleMovement(deltaTime);
             }
 
             if (androidGroup) {
                 if (androidBody && (chineseAnimationMode || isDraggingRobot)) {
-                    if (isDraggingRobot) {
-                        androidBody.position.copy(androidGroup.position);
-                        androidBody.quaternion.copy(androidGroup.quaternion);
-                    } else {
-                        androidGroup.position.copy(androidBody.position);
-                        androidGroup.quaternion.copy(androidBody.quaternion);
-                    }
+                    if (isDraggingRobot) { androidBody.position.copy(androidGroup.position); androidBody.quaternion.copy(androidGroup.quaternion); }
+                    else { androidGroup.position.copy(androidBody.position); androidGroup.quaternion.copy(androidBody.quaternion); }
                 }
-                androidGroup.traverse(child => {
-                    if (child.material && child.material.uniforms) {
-                        child.material.uniforms.time.value = clock.getElapsedTime();
-                    }
-                });
+                androidGroup.traverse(child => { if (child.material && child.material.uniforms) child.material.uniforms.time.value = clock.getElapsedTime(); });
             }
 
-            controls.update();
-            renderer.render(scene, camera);
+            controls.update(); renderer.render(scene, camera);
         }
 
         function updatePhysicsBasedMovement() {
@@ -1164,8 +1039,7 @@
         }
         
         function updateBreathing(deltaTime) {
-            breathingPhase += deltaTime * 0.8;
-            const breathAmount = Math.sin(breathingPhase) * 0.04;
+            breathingPhase += deltaTime * 0.8; const breathAmount = Math.sin(breathingPhase) * 0.04;
             if (neckMesh) neckMesh.scale.y = 1.0 + breathAmount * 0.5;
             if (headMesh) headMesh.position.y = 1.5 + breathAmount * 0.3;
         }
@@ -1173,19 +1047,13 @@
         function updateHeadIdleMovement(deltaTime) {
             if (isSpeaking || faceTrackingActive) return;
             headIdlePhase += deltaTime * 0.25;
-            if (headMesh) {
-                headMesh.rotation.y = Math.sin(headIdlePhase) * 0.05;
-                headMesh.rotation.x = Math.sin(headIdlePhase * 0.7) * 0.03;
-            }
+            if (headMesh) { headMesh.rotation.y = Math.sin(headIdlePhase) * 0.05; headMesh.rotation.x = Math.sin(headIdlePhase * 0.7) * 0.03; }
         }
         
         function updateFacialExpression() {
             if (!upperLip || !jawGroup) return;
-             upperLip.position.y = 0.4 + (upperLip.userData.emotionCurve || 0) * 0.15;
-            upperLip.rotation.x = (upperLip.userData.emotionCurve || 0) * 0.4;
-            
-            const finalJawOpen = currentViseme.jaw + (jawGroup.userData.emotionJawDrop || 0);
-            jawGroup.rotation.x = finalJawOpen * 0.6;
+            upperLip.position.y = 0.4 + (upperLip.userData.emotionCurve || 0) * 0.15; upperLip.rotation.x = (upperLip.userData.emotionCurve || 0) * 0.4;
+            const finalJawOpen = currentViseme.jaw + (jawGroup.userData.emotionJawDrop || 0); jawGroup.rotation.x = finalJawOpen * 0.6;
         }
 
         function updateVisemes(deltaTime) {
@@ -1197,43 +1065,28 @@
 
             const finalJawOpen = currentViseme.jaw + (jawGroup.userData.emotionJawDrop || 0);
             
-            upperLip.scale.x = lowerLip.scale.x = currentViseme.lipsX;
-            upperLip.scale.y = 0.5 + currentViseme.lipsY * 1.2;
-            lowerLip.scale.y = 0.5 + currentViseme.lipsY * 1.5;
-            
-            upperTeeth.position.y = 0.15 + (upperLip.userData.emotionCurve || 0) * 0.15;
-            upperTeeth.rotation.x = (upperLip.userData.emotionCurve || 0) * 0.4;
-            
+            upperLip.scale.x = lowerLip.scale.x = currentViseme.lipsX; upperLip.scale.y = 0.5 + currentViseme.lipsY * 1.2; lowerLip.scale.y = 0.5 + currentViseme.lipsY * 1.5;
+            upperTeeth.position.y = 0.15 + (upperLip.userData.emotionCurve || 0) * 0.15; upperTeeth.rotation.x = (upperLip.userData.emotionCurve || 0) * 0.4;
             tongue.visible = (targetViseme === 'L' || targetViseme === 'K' || targetViseme === 'R');
             
-            const teethVisible = finalJawOpen > 0.15;
-            upperTeeth.visible = teethVisible;
-            lowerTeeth.visible = teethVisible;
+            const teethVisible = finalJawOpen > 0.15; upperTeeth.visible = teethVisible; lowerTeeth.visible = teethVisible;
 
             const intensity = Math.max(currentViseme.jaw, Math.abs(currentViseme.lipsX - 1.0), currentViseme.lipsY);
-            updateStatus('intensity', `${Math.round(intensity * 100)}%`);
-            updateStatus('viseme', targetViseme);
+            updateStatus('intensity', `${Math.round(intensity * 100)}%`); updateStatus('viseme', targetViseme);
         }
 
         function updateEyeMovement(deltaTime) {
             if (!leftEye || !rightEye || !headMesh) return;
-            
             if (!faceTrackingActive) {
                 const elapsedTime = clock.getElapsedTime();
                 if (elapsedTime > lastSaccade + saccadeInterval) {
-                    eyeTargetX = (Math.random() - 0.5) * 0.6;
-                    eyeTargetY = (Math.random() - 0.5) * 0.4;
-                    lastSaccade = elapsedTime;
-                    saccadeInterval = 2.0 + Math.random() * 3.0;
+                    eyeTargetX = (Math.random() - 0.5) * 0.6; eyeTargetY = (Math.random() - 0.5) * 0.4;
+                    lastSaccade = elapsedTime; saccadeInterval = 2.0 + Math.random() * 3.0;
                 }
             }
-
             const smoothness = 6.0;
-            eyeCurrentX = THREE.MathUtils.lerp(eyeCurrentX, eyeTargetX, deltaTime * smoothness);
-            eyeCurrentY = THREE.MathUtils.lerp(eyeCurrentY, eyeTargetY, deltaTime * smoothness);
-            
-            leftEye.rotation.x = rightEye.rotation.x = eyeCurrentY;
-            leftEye.rotation.y = rightEye.rotation.y = eyeCurrentX;
+            eyeCurrentX = THREE.MathUtils.lerp(eyeCurrentX, eyeTargetX, deltaTime * smoothness); eyeCurrentY = THREE.MathUtils.lerp(eyeCurrentY, eyeTargetY, deltaTime * smoothness);
+            leftEye.rotation.x = rightEye.rotation.x = eyeCurrentY; leftEye.rotation.y = rightEye.rotation.y = eyeCurrentX;
 
             if (faceTrackingActive) {
                 headMesh.rotation.y = THREE.MathUtils.lerp(headMesh.rotation.y, eyeCurrentX * 0.5, deltaTime * 2.0);
@@ -1244,10 +1097,7 @@
         function updateBlinking(deltaTime) {
             if (!leftUpperEyelid) return;
             const elapsedTime = clock.getElapsedTime();
-            if (elapsedTime > lastBlink + blinkInterval && blinkState === 0) {
-                blinkState = 0.01;
-                lastBlink = elapsedTime;
-            }
+            if (elapsedTime > lastBlink + blinkInterval && blinkState === 0) { blinkState = 0.01; lastBlink = elapsedTime; }
             if (blinkState > 0) {
                 blinkState += deltaTime * blinkSpeed;
                 let blinkAmount = (blinkState < Math.PI) ? Math.sin(blinkState) : 0;
@@ -1262,9 +1112,7 @@
         function addMessage(text, sender, cssClass = '') {
             const div = document.createElement('div');
             div.className = `message ${sender} ${cssClass}`;
-            if(sender !== 'bot' || !text) { 
-                div.innerHTML = text;
-            }
+            if(sender !== 'bot' || !text) { div.innerHTML = text; }
             ui.messagesEl.appendChild(div);
             ui.messagesEl.scrollTop = ui.messagesEl.scrollHeight;
             return div;
@@ -1280,42 +1128,31 @@
             ui.imageModal.style.display = 'flex';
             document.getElementById('modal-image').src = imageUrl;
             const downloadLink = document.getElementById('modal-download');
-            downloadLink.href = imageUrl;
-            downloadLink.download = `imagem-gerada-${Date.now()}.png`;
+            downloadLink.href = imageUrl; downloadLink.download = `imagem-gerada-${Date.now()}.png`;
         }
 
         function setMode(mode) {
-             if(mode === 'live_conversation') {
-                startLiveConversation();
-                return;
-            } else if (isLiveModeActive) {
-                stopLiveConversation();
-            }
+             if(mode === 'live_conversation') { startLiveConversation(); return; } 
+             else if (isLiveModeActive) { stopLiveConversation(); }
             
             currentMode = mode;
             Object.values(ui.modeBtns).forEach(btn => btn.classList.remove('active'));
             ui.imageUploadContainer.style.display = 'none';
             
             const placeholders = {
-                chat: "Converse com o Androide Neural...",
-                image: "Descreva a imagem a ser gerada...",
-                edit: "Descreva a edição (imagem gerada será nova por enquanto)...",
-                visual_analysis: "Faça uma pergunta sobre a imagem...",
-                video: "O que deseja pesquisar no YouTube?",
-                deep_research: "Digite o tópico para a pesquisa profunda...",
+                chat: "Converse com o Androide Neural...", image: "Descreva a imagem a ser gerada...",
+                edit: "Descreva a edição (imagem gerada será nova por enquanto)...", visual_analysis: "Faça uma pergunta sobre a imagem...",
+                video: "O que deseja pesquisar no YouTube?", deep_research: "Digite o tópico para a pesquisa profunda...",
                 live_web: "Pesquisar na web em tempo real...",
             };
             ui.modeBtns[mode].classList.add('active');
             ui.userInput.placeholder = placeholders[mode];
-            if (mode === 'edit' || mode === 'visual_analysis') {
-                ui.imageUploadContainer.style.display = 'block';
-            }
+            if (mode === 'edit' || mode === 'visual_analysis') ui.imageUploadContainer.style.display = 'block';
         }
         
         function updateStatus(type, value) {
             const element = document.getElementById(`status-${type}`);
             if (element) element.textContent = value;
-
             if (type === 'state') {
                 ui.chatHead.classList.remove('listening', 'speaking');
                 if (value === 'Ouvindo') ui.chatHead.classList.add('listening');
@@ -1325,12 +1162,9 @@
 
         function setEmotion(emotion, isThinking = false) {
             if (expressions[emotion]) {
-                emotionTarget = emotion;
-                updateStatus('emotion', emotion.charAt(0).toUpperCase() + emotion.slice(1));
-
+                emotionTarget = emotion; updateStatus('emotion', emotion.charAt(0).toUpperCase() + emotion.slice(1));
                 const targetExpression = expressions[emotionTarget];
-                const duration = 0.7;
-                const ease = 'power3.out';
+                const duration = 0.7; const ease = 'power3.out';
                 
                 if (leftBrow && rightBrow) {
                     gsap.to(leftBrow.position, { y: (headMesh.position.y + 2.2) + targetExpression.browY, duration, ease });
@@ -1338,23 +1172,19 @@
                     gsap.to(leftBrow.rotation, { z: -Math.PI / 14 + targetExpression.browY * 0.3, duration, ease });
                     gsap.to(rightBrow.rotation, { z: Math.PI / 14 - targetExpression.browY * 0.3, duration, ease });
                 }
-
                 if (upperLip && jawGroup) {
                     gsap.to(upperLip.userData, { emotionCurve: targetExpression.mouthCurve, duration, ease });
                     gsap.to(jawGroup.userData, { emotionJawDrop: targetExpression.jawDrop, duration, ease });
                 }
             }
             if (thinkingPulse && headMesh) {
-                const pulseMat = thinkingPulse.material;
-                const headMat = headMesh.material;
+                const pulseMat = thinkingPulse.material; const headMat = headMesh.material;
                 if (isThinking) {
                     pulseMat.opacity = 0.3 + Math.sin(clock.getElapsedTime() * 5) * 0.2;
                     headMat.uniforms.scanlineIntensity.value = 0.5 + Math.sin(clock.getElapsedTime() * 2) * 0.5;
                 } else {
                     pulseMat.opacity = 0;
-                    if (!chineseAnimationMode) {
-                        headMat.uniforms.scanlineIntensity.value = 0.0;
-                    }
+                    if (!chineseAnimationMode) headMat.uniforms.scanlineIntensity.value = 0.0;
                 }
             }
         }
@@ -1362,74 +1192,45 @@
         function displaySuggestedPrompts(prompts) {
             clearSuggestedPrompts();
             if (!prompts || prompts.length === 0) return;
-
             prompts.forEach(promptText => {
                 const btn = document.createElement('button');
-                btn.className = 'prompt-btn';
-                btn.textContent = promptText;
-                btn.onclick = () => {
-                    ui.userInput.value = promptText;
-                    processAndRespond(promptText);
-                };
+                btn.className = 'prompt-btn'; btn.textContent = promptText;
+                btn.onclick = () => { ui.userInput.value = promptText; processAndRespond(promptText); };
                 ui.suggestedPrompts.appendChild(btn);
             });
         }
 
-        function clearSuggestedPrompts() {
-            ui.suggestedPrompts.innerHTML = '';
-        }
+        function clearSuggestedPrompts() { ui.suggestedPrompts.innerHTML = ''; }
 
         // --- CORE LOGIC ROUTING TO BACKEND SOTA ---
         async function processAndRespond(text) {
             if (!text || (ui.sendBtn.disabled && currentMode !== 'live_conversation')) return;
-            
             clearSuggestedPrompts();
             
             if(currentMode !== 'live_conversation') {
-                 addMessage(`> ${text}`, 'user');
-                 ui.userInput.value = '';
+                 addMessage(`> ${text}`, 'user'); ui.userInput.value = '';
             }
             
-            ui.sendBtn.disabled = true;
-            ui.micBtn.disabled = true;
-
+            ui.sendBtn.disabled = true; ui.micBtn.disabled = true;
             const thinkingMessage = addMessage('<span class="loading-spinner"></span>Processando (Conexão Neural Segura)...', 'system', 'thinking');
             setEmotion('thinking', true);
 
             try {
                 switch (currentMode) {
-                    case 'chat':
-                    case 'live_conversation':
-                        await handleChat(text);
-                        break;
-                    case 'image':
-                    case 'edit':
-                        await handleImageGeneration(text, thinkingMessage);
-                        break;
-                    case 'visual_analysis':
-                        await handleVisualAnalysis(text, thinkingMessage);
-                        break;
-                    case 'video':
-                        await handleVideoSearch(text, thinkingMessage);
-                        break;
-                    case 'deep_research':
-                        await handleDeepResearch(text, thinkingMessage);
-                        break;
-                    case 'live_web':
-                        await handleLiveWebSearch(text, thinkingMessage);
-                        break;
+                    case 'chat': case 'live_conversation': await handleChat(text); break;
+                    case 'image': case 'edit': await handleImageGeneration(text, thinkingMessage); break;
+                    case 'visual_analysis': await handleVisualAnalysis(text, thinkingMessage); break;
+                    case 'video': await handleVideoSearch(text, thinkingMessage); break;
+                    case 'deep_research': await handleDeepResearch(text, thinkingMessage); break;
+                    case 'live_web': await handleLiveWebSearch(text, thinkingMessage); break;
                 }
             } catch (error) {
                 console.error("Error processing request:", error);
                 addMessage(`Erro na rota neural: ${error.message}`, 'system');
-                const voice = ui.voiceSelector.value;
-                await generateAndPlayAudio({ text: "Ocorreu uma falha na execução da rotina neural.", emotion: 'sad' }, voice);
+                await generateAndPlayAudio({ text: "Ocorreu uma falha na execução da rotina neural.", emotion: 'sad' }, ui.voiceSelector.value);
             } finally {
                 if (thinkingMessage && thinkingMessage.parentNode) thinkingMessage.remove();
-                if(currentMode !== 'live_conversation'){
-                    ui.sendBtn.disabled = false;
-                    ui.micBtn.disabled = false;
-                }
+                if(currentMode !== 'live_conversation'){ ui.sendBtn.disabled = false; ui.micBtn.disabled = false; }
                 setEmotion(currentEmotion, false);
             }
         }
@@ -1451,20 +1252,12 @@
                  messageDiv.innerHTML = DOMPurify.sanitize(marked.parse(aiResponse.text)) + ' <em style="color:#444; font-size: 0.7em;">(memória)</em>';
             } else {
                  new Typed(messageDiv, {
-                    strings: [aiResponse.text],
-                    typeSpeed: 20,
-                    cursorChar: '▋',
-                    onComplete: (self) => {
-                        self.cursor.remove();
-                        const finalHtml = DOMPurify.sanitize(marked.parse(self.strings[0]));
-                        messageDiv.innerHTML = finalHtml;
-                    }
+                    strings: [aiResponse.text], typeSpeed: 20, cursorChar: '▋',
+                    onComplete: (self) => { self.cursor.remove(); messageDiv.innerHTML = DOMPurify.sanitize(marked.parse(self.strings[0])); }
                 });
             }
             
-            const voice = ui.voiceSelector.value;
-            await generateAndPlayAudio(aiResponse, voice);
-            
+            await generateAndPlayAudio(aiResponse, ui.voiceSelector.value);
             displaySuggestedPrompts(aiResponse.suggested_prompts);
             conversationHistory.push({ role: 'model', content: aiResponse.text });
             if (conversationHistory.length > 10) conversationHistory.splice(0, 2);
@@ -1473,44 +1266,29 @@
         async function handleImageGeneration(text, thinkingMessage) {
             thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Sintetizando prompt visual...';
             const syn = await callSynthesizePrompt(text);
-            
             thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Comunicando com cluster gerador de imagens (Pode demorar)...';
             const data = await callImageGenerate(syn.prompt);
             
             if (data.image) {
                 addImageMessage(data.image, 'bot');
-                const voice = ui.voiceSelector.value;
-                await generateAndPlayAudio({ text: "Imagem gerada com sucesso e renderizada na tela.", emotion: 'neutral' }, voice);
-            } else {
-                throw new Error("Falha no payload de imagem.");
-            }
+                await generateAndPlayAudio({ text: "Imagem gerada com sucesso e renderizada na tela.", emotion: 'neutral' }, ui.voiceSelector.value);
+            } else { throw new Error("Falha no payload de imagem."); }
         }
 
         async function handleVisualAnalysis(text, thinkingMessage) {
             if (!uploadedImageBase64) {
-                addMessage("Aviso: Nenhuma imagem foi carregada para análise visual.", 'system');
-                setEmotion('sad');
-                return;
+                addMessage("Aviso: Nenhuma imagem foi carregada para análise visual.", 'system'); setEmotion('sad'); return;
             }
-
             thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Analisando imagem nos sensores visuais...';
             const data = await callVision(text, uploadedImageBase64);
             const aiResponse = { text: data.text, emotion: 'thinking' };
 
             const messageDiv = addMessage('', 'bot');
             new Typed(messageDiv, {
-                strings: [aiResponse.text],
-                typeSpeed: 20,
-                cursorChar: '▋',
-                onComplete: (self) => {
-                    self.cursor.remove();
-                    const finalHtml = DOMPurify.sanitize(marked.parse(self.strings[0]));
-                    messageDiv.innerHTML = finalHtml;
-                }
+                strings: [aiResponse.text], typeSpeed: 20, cursorChar: '▋',
+                onComplete: (self) => { self.cursor.remove(); messageDiv.innerHTML = DOMPurify.sanitize(marked.parse(self.strings[0])); }
             });
-
-            const voice = ui.voiceSelector.value;
-            await generateAndPlayAudio(aiResponse, voice);
+            await generateAndPlayAudio(aiResponse, ui.voiceSelector.value);
         }
 
         async function handleVideoSearch(text, thinkingMessage) {
@@ -1528,17 +1306,13 @@
                 const aiResponse = { text: `O vídeo "${title}" foi carregado no player lateral. ${summary || ''}`, emotion: 'neutral' };
                 addMessage(aiResponse.text, 'bot');
                 await generateAndPlayAudio(aiResponse, ui.voiceSelector.value);
-            } else { 
-                throw new Error("Vídeo não encontrado nos bancos de dados."); 
-            }
+            } else { throw new Error("Vídeo não encontrado nos bancos de dados."); }
         }
         
         async function handleDeepResearch(topic, thinkingMessage) {
             thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Iniciando Pesquisa Profunda... (1/3: Coletando análises)';
             const perspectives = ['analítica e objetiva', 'criativa e inovadora', 'crítica e cética'];
-            const analyses = await Promise.all(perspectives.map(p => 
-                callGenerate(`Forneça uma análise concisa sobre "${topic}" de uma perspectiva ${p}.`)
-            ));
+            const analyses = await Promise.all(perspectives.map(p => callGenerate(`Forneça uma análise concisa sobre "${topic}" de uma perspectiva ${p}.`)));
 
             thinkingMessage.innerHTML = '<span class="loading-spinner"></span>Análises coletadas. (2/3: Gerando críticas cruzadas)';
             const critiquePrompt = `Analise as seguintes perspectivas sobre "${topic}" e forneça uma crítica construtiva, destacando pontos fortes e fracos de cada uma.\n\nPerspectiva 1 (Analítica): ${analyses[0].text}\n\nPerspectiva 2 (Criativa): ${analyses[1].text}\n\nPerspectiva 3 (Crítica): ${analyses[2].text}`;
@@ -1553,21 +1327,13 @@
             
             const messageDiv = addMessage('', 'bot');
             new Typed(messageDiv, {
-                strings: [aiResponse.text],
-                typeSpeed: 20,
-                cursorChar: '▋',
-                onComplete: (self) => {
-                    self.cursor.remove();
-                    const finalHtml = DOMPurify.sanitize(marked.parse(self.strings[0]));
-                    messageDiv.innerHTML = finalHtml;
-                }
+                strings: [aiResponse.text], typeSpeed: 20, cursorChar: '▋',
+                onComplete: (self) => { self.cursor.remove(); messageDiv.innerHTML = DOMPurify.sanitize(marked.parse(self.strings[0])); }
             });
 
             conversationHistory.push({ role: 'user', content: `Pesquisa profunda sobre: ${topic}` });
             conversationHistory.push({ role: 'model', content: aiResponse.text });
-            
-            const voice = ui.voiceSelector.value;
-            await generateAndPlayAudio(aiResponse, voice);
+            await generateAndPlayAudio(aiResponse, ui.voiceSelector.value);
         }
 
         async function handleLiveWebSearch(text, thinkingMessage) {
@@ -1578,22 +1344,13 @@
             const messageDiv = addMessage('', 'bot');
             
             new Typed(messageDiv, {
-                strings: [aiResponse.text],
-                typeSpeed: 20,
-                cursorChar: '▋',
-                onComplete: (self) => {
-                    self.cursor.remove();
-                    const finalHtml = DOMPurify.sanitize(marked.parse(self.strings[0]));
-                    messageDiv.innerHTML = finalHtml;
-                    // Proteção solicitada: Fontes propositalmente ocultadas para o bot não virar outdoor
-                }
+                strings: [aiResponse.text], typeSpeed: 20, cursorChar: '▋',
+                onComplete: (self) => { self.cursor.remove(); messageDiv.innerHTML = DOMPurify.sanitize(marked.parse(self.strings[0])); }
             });
-
-            const voice = ui.voiceSelector.value;
-            generateAndPlayAudio(aiResponse, voice);
+            await generateAndPlayAudio(aiResponse, ui.voiceSelector.value);
         }
 
-        // --- AUDIO & SPEECH ---
+        // --- AUDIO & SPEECH ENGINE (SOTA FIXES) ---
         function initializeAudio() {
             try {
                 audioContext = new (window.AudioContext || window.webkitAudioContext)();
@@ -1603,27 +1360,38 @@
             } catch (e) {}
         }
 
-        async function generateAndPlayAudio(aiResponse, voiceName) {
+        // DESTRAVAMENTO SÍNCRONO: Necessário para a política restrita de Autoplay do Chrome
+        function unlockTTS() {
+            if (ttsUnlocked || !('speechSynthesis' in window)) return;
+            const u = new SpeechSynthesisUtterance('');
+            u.volume = 0;
+            window.speechSynthesis.speak(u);
+            ttsUnlocked = true;
+        }
+
+        async function generateAndPlayAudio(aiResponse, voiceIndex) {
             if (!audioContext) initializeAudio();
-            if (currentAudioSource) { try { currentAudioSource.stop(); } catch(e) {} }
             setEmotion(aiResponse.emotion || 'neutral');
             try {
                 if ('speechSynthesis' in window) {
                     window.speechSynthesis.cancel();
                     
-                    // CORREÇÃO TTS: Micro delay (50ms) evita que a engine de áudio do Chrome trave ao cancelar e falar instantaneamente.
-                    await new Promise(r => setTimeout(r, 50));
-
-                    currentUtterance = new SpeechSynthesisUtterance(aiResponse.text);
+                    // Limpa o Markdown (ex: **asteriscos**) para a voz não ler símbolos na frase
+                    const plainTextForAudio = aiResponse.text.replace(/[*_~`#]/g, '');
+                    currentUtterance = new SpeechSynthesisUtterance(plainTextForAudio);
                     currentUtterance.lang = 'pt-BR';
                     currentUtterance.rate = 1.05;
                     currentUtterance.pitch = 0.95;
-                    const voices = window.speechSynthesis.getVoices();
-                    const ptVoice = voices.find(v => v.lang.startsWith('pt')) || voices[0];
-                    if (ptVoice) currentUtterance.voice = ptVoice;
+                    
+                    // Seleciona a voz correta com base no array real de vozes do browser
+                    let selectedVoice = browserVoices.find(v => v.lang.startsWith('pt')) || browserVoices[0];
+                    if (voiceIndex !== undefined && browserVoices[voiceIndex]) {
+                        selectedVoice = browserVoices[voiceIndex];
+                    }
+                    if (selectedVoice) currentUtterance.voice = selectedVoice;
                     
                     isSpeaking = true;
-                    currentText = aiResponse.text;
+                    currentText = plainTextForAudio; // Sincroniza os lábios com o texto purificado
                     charIndex = 0;
                     speechStartTime = performance.now();
                     updateStatus('state', 'Falando');
@@ -1637,52 +1405,55 @@
                         updateStatus('viseme', 'Silêncio');
                         updateStatus('intensity', '0%');
                         if (isLiveModeActive && recognition) {
-                            try { recognition.start(); } catch(e) {} // Proteção contra colisão de estado
+                            try { recognition.start(); } catch(e) {}
                         }
                     };
                     
                     currentUtterance.onerror = (e) => { 
-                        isSpeaking = false; 
-                        updateStatus('state', 'Online'); 
-                        if (isLiveModeActive && recognition) {
-                            try { recognition.start(); } catch(e) {} // Proteção contra colisão de estado
-                        }
+                        isSpeaking = false; updateStatus('state', 'Online'); 
+                        if (isLiveModeActive && recognition) { try { recognition.start(); } catch(e) {} }
                     };
+                    
                     window.speechSynthesis.speak(currentUtterance);
                 } else {
-                    isSpeaking = false;
-                    updateStatus('state', 'Online');
+                    isSpeaking = false; updateStatus('state', 'Online');
                 }
             } catch (error) {
-                isSpeaking = false;
-                updateStatus('state', 'Online');
-                if (isLiveModeActive && recognition) {
-                     try { recognition.start(); } catch(e) {} // Proteção contra colisão de estado
-                }
+                isSpeaking = false; updateStatus('state', 'Online');
+                if (isLiveModeActive && recognition) { try { recognition.start(); } catch(e) {} }
             }
         }
 
-        // --- EVENT LISTENERS E RESIZE (A SOLUÇÃO DO OVO) ---
+        function animateSpeech() {
+            if (!isSpeaking) {
+                targetViseme = 'silence';
+                if (Math.abs(currentViseme.jaw - visemes.silence.jaw) < 0.01) { cancelAnimationFrame(speechAnimator); return; }
+            } else {
+                const elapsedTime = (performance.now() - speechStartTime) / 1000;
+                const estimatedCharIndex = Math.floor(elapsedTime * AVG_CHARS_PER_SECOND * speechRate);
+                if (estimatedCharIndex < currentText.length && estimatedCharIndex > charIndex) {
+                    charIndex = estimatedCharIndex;
+                    const char = currentText[charIndex].toLowerCase();
+                    targetViseme = charToVisemeMap[char] || targetViseme;
+                }
+            }
+            speechAnimator = requestAnimationFrame(animateSpeech);
+        }
+
         function onWindowResize() {
             if (!camera || !renderer) return;
-            const width = window.innerWidth;
-            const height = window.innerHeight;
+            const width = window.innerWidth; const height = window.innerHeight;
             if (height === 0) return;
-            
-            // Recalcula corretamente sem distorcer baseado no viewport real
-            camera.aspect = width / height;
-            camera.updateProjectionMatrix();
-            // false é MANDATÓRIO para impedir que a engine defina largura fixa em pixels que o CSS não consegue sobrepor
+            camera.aspect = width / height; camera.updateProjectionMatrix();
             renderer.setSize(width, height, false);
         }
 
         function setupEventListeners() {
-            ui.sendBtn.addEventListener('click', () => processAndRespond(ui.userInput.value));
-            ui.userInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') processAndRespond(ui.userInput.value); });
+            // DESTRAVA O AUDIO NO EXATO MOMENTO DO CLIQUE
+            ui.sendBtn.addEventListener('click', () => { unlockTTS(); processAndRespond(ui.userInput.value); });
+            ui.userInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { unlockTTS(); processAndRespond(ui.userInput.value); } });
             
-            Object.keys(ui.modeBtns).forEach(mode => {
-                ui.modeBtns[mode].addEventListener('click', () => setMode(mode));
-            });
+            Object.keys(ui.modeBtns).forEach(mode => { ui.modeBtns[mode].addEventListener('click', () => setMode(mode)); });
 
             ui.imageUploadInput.addEventListener('change', (event) => {
                 const file = event.target.files[0];
@@ -1702,39 +1473,31 @@
             ui.videoCloseBtn.addEventListener('click', () => { ui.videoPanel.style.display = 'none'; });
             
             ui.dragRobotBtn.addEventListener('click', () => {
-                robotDragMode = !robotDragMode;
-                ui.dragRobotBtn.classList.toggle('active', robotDragMode);
-                controls.enabled = !robotDragMode;
+                robotDragMode = !robotDragMode; ui.dragRobotBtn.classList.toggle('active', robotDragMode); controls.enabled = !robotDragMode;
             });
 
             ui.chineseAnimationBtn.addEventListener('click', () => {
-                chineseAnimationMode = !chineseAnimationMode;
-                ui.chineseAnimationBtn.classList.toggle('active', chineseAnimationMode);
+                chineseAnimationMode = !chineseAnimationMode; ui.chineseAnimationBtn.classList.toggle('active', chineseAnimationMode);
                 if(!chineseAnimationMode) {
                     androidGroup.traverse(child => {
-                        if (child.material && child.material.uniforms && child.material.uniforms.scanlineIntensity) {
-                            child.material.uniforms.scanlineIntensity.value = 0.0;
-                        }
+                        if (child.material && child.material.uniforms && child.material.uniforms.scanlineIntensity) { child.material.uniforms.scanlineIntensity.value = 0.0; }
                     });
                 }
             });
             
             ui.faceTrackBtn.addEventListener('click', () => {
-                faceTrackingActive = !faceTrackingActive;
-                ui.faceTrackBtn.classList.toggle('active', faceTrackingActive);
+                faceTrackingActive = !faceTrackingActive; ui.faceTrackBtn.classList.toggle('active', faceTrackingActive);
                 if(!faceTrackingActive) { eyeTargetX = 0; eyeTargetY = 0; }
             });
             
             ui.memoryToggleBtn.addEventListener('click', () => {
                 const isHidden = ui.memoryPanel.style.display === 'none' || ui.memoryPanel.style.display === '';
-                ui.memoryPanel.style.display = isHidden ? 'block' : 'none';
-                ui.memoryToggleBtn.classList.toggle('active', isHidden);
+                ui.memoryPanel.style.display = isHidden ? 'block' : 'none'; ui.memoryToggleBtn.classList.toggle('active', isHidden);
             });
 
             ui.clearMemoryBtn.addEventListener('click', () => {
                 showConfirmationModal("Tem certeza que deseja limpar TODAS as memórias local e nuvem?", async () => {
-                    await cognitiveCore.clearAllMemories();
-                    addMessage("Todas as memórias foram apagadas.", 'system');
+                    await cognitiveCore.clearAllMemories(); addMessage("Todas as memórias foram apagadas.", 'system');
                 });
             });
 
@@ -1752,130 +1515,89 @@
                 recognition = new SpeechRecognition();
                 
                 ui.micBtn.addEventListener('click', () => {
-                     recognition.continuous = false;
-                     recognition.interimResults = false;
+                    unlockTTS(); // Destrava o áudio
+                    recognition.continuous = false; recognition.interimResults = false;
                     if (isSpeaking && currentAudioSource) currentAudioSource.stop();
                     ui.micBtn.classList.add('recording'); ui.micBtn.disabled = true;
                     setEmotion('thinking', true); updateStatus('state', 'Ouvindo');
-                    try { recognition.start(); } catch(e) {} // Proteção contra colisão
+                    try { recognition.start(); } catch(e) {} 
                 });
                 
                 recognition.onresult = (event) => {
                      if (currentMode === 'live_conversation') {
-                        let interimTranscript = '';
-                        let finalTranscript = '';
+                        let interimTranscript = ''; let finalTranscript = '';
                         for (let i = event.resultIndex; i < event.results.length; ++i) {
                             if (event.results[i].isFinal) finalTranscript += event.results[i][0].transcript;
                             else interimTranscript += event.results[i][0].transcript;
                         }
                         ui.liveTranscript.textContent = interimTranscript;
-
                         clearTimeout(silenceTimer);
                         silenceTimer = setTimeout(() => {
                              if (finalTranscript || interimTranscript) {
-                                try { recognition.stop(); } catch(e) {} // Proteção contra colisão
+                                try { recognition.stop(); } catch(e) {} 
                                 addMessage(`> ${finalTranscript || interimTranscript}`, 'user');
                                 processAndRespond(finalTranscript || interimTranscript);
                             }
                         }, SILENCE_TIMEOUT);
-                        
                     } else {
                         const transcript = event.results[0][0].transcript;
-                        ui.userInput.value = transcript;
-                        processAndRespond(transcript);
+                        ui.userInput.value = transcript; processAndRespond(transcript);
                     }
                 };
                 
                 recognition.onend = () => {
                     if (isLiveModeActive) {
-                        if (!isSpeaking) {
-                             try { recognition.start(); } catch(e) {} // Proteção contra colisão
-                        }
+                        if (!isSpeaking) { try { recognition.start(); } catch(e) {} }
                     } else {
-                        ui.micBtn.classList.remove('recording'); 
-                        ui.micBtn.disabled = false;
-                        if(ui.userInput.value === '') {
-                            setEmotion('neutral', false); 
-                            updateStatus('state', 'Online');
-                        }
+                        ui.micBtn.classList.remove('recording'); ui.micBtn.disabled = false;
+                        if(ui.userInput.value === '') { setEmotion('neutral', false); updateStatus('state', 'Online'); }
                     }
                 };
 
-                recognition.onerror = (event) => {
-                     if (event.error !== 'no-speech' && isLiveModeActive) stopLiveConversation();
-                };
+                recognition.onerror = (event) => { if (event.error !== 'no-speech' && isLiveModeActive) stopLiveConversation(); };
             } else {
-                ui.micBtn.style.display = 'none';
-                ui.modeBtns.live_conversation.style.display = 'none';
+                ui.micBtn.style.display = 'none'; ui.modeBtns.live_conversation.style.display = 'none';
             }
 
-            setupPanelDragging(ui.chatHeader, ui.chatContainer, 'chat');
-            setupPanelDragging(ui.videoHeader, ui.videoPanel, 'video');
-            setupPanelDragging(ui.modePanelHeader, ui.modePanel, 'mode');
-            setupPanelDragging(ui.chatHead, ui.chatHead, 'chatHead');
+            setupPanelDragging(ui.chatHeader, ui.chatContainer, 'chat'); setupPanelDragging(ui.videoHeader, ui.videoPanel, 'video');
+            setupPanelDragging(ui.modePanelHeader, ui.modePanel, 'mode'); setupPanelDragging(ui.chatHead, ui.chatHead, 'chatHead');
             
             ui.layoutDefaultBtn.addEventListener('click', () => {
-                ui.chatContainer.style.top = 'calc(100vh - 50vh - 20px)';
-                ui.chatContainer.style.left = 'calc(100vw - 500px - 20px)';
-                ui.chatContainer.style.width = '500px'; ui.chatContainer.style.height = '50vh';
+                ui.chatContainer.style.top = 'calc(100vh - 50vh - 20px)'; ui.chatContainer.style.left = 'calc(100vw - 500px - 20px)'; ui.chatContainer.style.width = '500px'; ui.chatContainer.style.height = '50vh';
             });
             ui.layoutVerticalBtn.addEventListener('click', () => {
-                ui.chatContainer.style.top = '50vh'; ui.chatContainer.style.left = '0px';
-                ui.chatContainer.style.width = '100vw'; ui.chatContainer.style.height = '50vh';
+                ui.chatContainer.style.top = '50vh'; ui.chatContainer.style.left = '0px'; ui.chatContainer.style.width = '100vw'; ui.chatContainer.style.height = '50vh';
             });
             ui.layoutHorizontalBtn.addEventListener('click', () => {
-                ui.chatContainer.style.top = '0px'; ui.chatContainer.style.left = '50vw';
-                ui.chatContainer.style.width = '50vw'; ui.chatContainer.style.height = '100vh';
+                ui.chatContainer.style.top = '0px'; ui.chatContainer.style.left = '50vw'; ui.chatContainer.style.width = '50vw'; ui.chatContainer.style.height = '100vh';
             });
 
             ui.container.addEventListener('mousedown', (e) => {
                 if (!robotDragMode || !androidGroup) return;
-                isDraggingRobot = true;
-                if (androidBody) androidBody.sleeping = false;
-                mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
-                mouse.y = - (e.clientY / window.innerHeight) * 2 + 1;
-                raycaster.setFromCamera(mouse, camera);
-                
+                isDraggingRobot = true; if (androidBody) androidBody.sleeping = false;
+                mouse.x = (e.clientX / window.innerWidth) * 2 - 1; mouse.y = - (e.clientY / window.innerHeight) * 2 + 1; raycaster.setFromCamera(mouse, camera);
                 const intersects = raycaster.intersectObject(androidGroup, true);
                 if (intersects.length > 0) {
                     dragPlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(dragPlane.normal), intersects[0].point);
-                    const intersectionPoint = new THREE.Vector3();
-                    raycaster.ray.intersectPlane(dragPlane, intersectionPoint);
-                    dragOffset.copy(intersectionPoint).sub(androidGroup.position);
+                    const intersectionPoint = new THREE.Vector3(); raycaster.ray.intersectPlane(dragPlane, intersectionPoint); dragOffset.copy(intersectionPoint).sub(androidGroup.position);
                 }
             });
 
             ui.container.addEventListener('mousemove', (e) => {
                 if (!isDraggingRobot) return;
-                mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
-                mouse.y = - (e.clientY / window.innerHeight) * 2 + 1;
-                raycaster.setFromCamera(mouse, camera);
-                const intersectionPoint = new THREE.Vector3();
-                raycaster.ray.intersectPlane(dragPlane, intersectionPoint);
-                androidGroup.position.copy(intersectionPoint.sub(dragOffset));
+                mouse.x = (e.clientX / window.innerWidth) * 2 - 1; mouse.y = - (e.clientY / window.innerHeight) * 2 + 1; raycaster.setFromCamera(mouse, camera);
+                const intersectionPoint = new THREE.Vector3(); raycaster.ray.intersectPlane(dragPlane, intersectionPoint); androidGroup.position.copy(intersectionPoint.sub(dragOffset));
             });
 
             ui.container.addEventListener('mouseup', () => {
                  if (isDraggingRobot) {
                     isDraggingRobot = false;
-                    if (androidBody) {
-                        androidBody.position.copy(androidGroup.position);
-                        androidBody.quaternion.copy(androidGroup.quaternion);
-                        androidBody.linearVelocity.set(0,0,0);
-                        androidBody.angularVelocity.set(0,0,0);
-                    }
+                    if (androidBody) { androidBody.position.copy(androidGroup.position); androidBody.quaternion.copy(androidGroup.quaternion); androidBody.linearVelocity.set(0,0,0); androidBody.angularVelocity.set(0,0,0); }
                 }
             });
             
-            ui.chatHead.addEventListener('click', () => {
-                ui.chatContainer.classList.add('open');
-                ui.chatHead.style.display = 'none';
-            });
-            ui.chatCollapseBtn.addEventListener('click', () => {
-                ui.chatContainer.classList.remove('open');
-                ui.chatHead.style.display = 'flex';
-            });
-            
+            ui.chatHead.addEventListener('click', () => { ui.chatContainer.classList.add('open'); ui.chatHead.style.display = 'none'; });
+            ui.chatCollapseBtn.addEventListener('click', () => { ui.chatContainer.classList.remove('open'); ui.chatHead.style.display = 'flex'; });
             window.addEventListener('resize', onWindowResize, false);
             
             let debounceTimer;
@@ -1890,142 +1612,114 @@
             ui.memoryHint.addEventListener('click', () => {
                 if (proactiveMemoryCandidate) {
                     addMessage(`Lembrete: ${proactiveMemoryCandidate.key}`, 'system');
-                    ui.memoryHint.classList.remove('visible');
-                    proactiveMemoryCandidate = null;
+                    ui.memoryHint.classList.remove('visible'); proactiveMemoryCandidate = null;
                 }
             });
             
             ui.hangUpBtn.addEventListener('click', stopLiveConversation);
         }
 
-        // --- PANEL DRAG E MODAL ---
         function startLiveConversation() {
             if (!recognition) { addMessage('Reconhecimento de voz indisponível.', 'system'); return; }
+            unlockTTS();
             isLiveModeActive = true; currentMode = 'live_conversation';
-            Object.values(ui.modeBtns).forEach(btn => btn.classList.remove('active'));
-            ui.modeBtns.live_conversation.classList.add('active');
+            Object.values(ui.modeBtns).forEach(btn => btn.classList.remove('active')); ui.modeBtns.live_conversation.classList.add('active');
             
-            ui.inputContainer.style.display = 'none';
-            ui.liveModeIndicator.style.display = 'flex';
-            ui.suggestedPrompts.style.display = 'none';
-            ui.voiceSelector.style.display = 'none';
+            ui.inputContainer.style.display = 'none'; ui.liveModeIndicator.style.display = 'flex'; ui.suggestedPrompts.style.display = 'none'; ui.voiceSelector.style.display = 'none';
             
             recognition.continuous = true; recognition.interimResults = true; 
-            try { recognition.start(); } catch(e) {} // Proteção contra colisão
+            try { recognition.start(); } catch(e) {} 
             addMessage('Microfone neural escutando.', 'system');
         }
 
         function stopLiveConversation() {
             if (!recognition) return;
             isLiveModeActive = false; 
-            try { recognition.stop(); } catch(e) {} // Proteção contra colisão
+            try { recognition.stop(); } catch(e) {} 
             if (currentAudioSource) currentAudioSource.stop();
             
-            ui.inputContainer.style.display = 'flex';
-            ui.liveModeIndicator.style.display = 'none';
-            ui.suggestedPrompts.style.display = 'flex';
-            ui.voiceSelector.style.display = 'block';
+            ui.inputContainer.style.display = 'flex'; ui.liveModeIndicator.style.display = 'none'; ui.suggestedPrompts.style.display = 'flex'; ui.voiceSelector.style.display = 'block';
 
-            setMode('chat');
-            addMessage('Escuta em tempo real desativada.', 'system');
+            setMode('chat'); addMessage('Escuta em tempo real desativada.', 'system');
         }
 
         function setupPanelDragging(header, panel, type) {
             header.addEventListener('mousedown', (e) => {
                 if (e.target.closest('.collapse-btn')) return;
                 let isDragging = false;
-                if (type === 'chat') isDragging = isDraggingChat = true;
-                if (type === 'video') isDragging = isDraggingVideo = true;
-                if (type === 'mode') isDragging = isDraggingModePanel = true;
-                if (type === 'chatHead') isDragging = isDraggingChatHead = true;
+                if (type === 'chat') isDragging = isDraggingChat = true; if (type === 'video') isDragging = isDraggingVideo = true; if (type === 'mode') isDragging = isDraggingModePanel = true; if (type === 'chatHead') isDragging = isDraggingChatHead = true;
 
                 if (isDragging) {
                     dragOffsetX = e.clientX - panel.offsetLeft; dragOffsetY = e.clientY - panel.offsetTop;
-                    document.addEventListener('mousemove', onDragPanel);
-                    document.addEventListener('mouseup', onStopDragPanel, { once: true });
+                    document.addEventListener('mousemove', onDragPanel); document.addEventListener('mouseup', onStopDragPanel, { once: true });
                 }
             });
-
             function onDragPanel(e) {
                 let isDragging = (type === 'chat' && isDraggingChat) || (type === 'video' && isDraggingVideo) || (type === 'mode' && isDraggingModePanel) || (type === 'chatHead' && isDraggingChatHead);
                 if (!isDragging) return;
                 let x = e.clientX - dragOffsetX; let y = e.clientY - dragOffsetY;
-                x = Math.max(0, Math.min(x, window.innerWidth - panel.offsetWidth));
-                y = Math.max(0, Math.min(y, window.innerHeight - panel.offsetHeight));
+                x = Math.max(0, Math.min(x, window.innerWidth - panel.offsetWidth)); y = Math.max(0, Math.min(y, window.innerHeight - panel.offsetHeight));
                 panel.style.left = `${x}px`; panel.style.top = `${y}px`;
             }
-
             function onStopDragPanel() {
-                isDraggingChat = false; isDraggingVideo = false; isDraggingModePanel = false; isDraggingChatHead = false;
-                document.removeEventListener('mousemove', onDragPanel);
+                isDraggingChat = false; isDraggingVideo = false; isDraggingModePanel = false; isDraggingChatHead = false; document.removeEventListener('mousemove', onDragPanel);
             }
         }
         
         function showConfirmationModal(message, onConfirm) {
-            ui.confirmModalText.textContent = message;
-            ui.confirmModal.style.display = 'flex';
-            const yesHandler = () => { onConfirm(); hideModal(); };
-            const noHandler = () => hideModal();
-            const hideModal = () => {
-                ui.confirmModal.style.display = 'none';
-                ui.confirmYesBtn.removeEventListener('click', yesHandler);
-                ui.confirmNoBtn.removeEventListener('click', noHandler);
-            };
-            ui.confirmYesBtn.addEventListener('click', yesHandler);
-            ui.confirmNoBtn.addEventListener('click', noHandler);
+            ui.confirmModalText.textContent = message; ui.confirmModal.style.display = 'flex';
+            const yesHandler = () => { onConfirm(); hideModal(); }; const noHandler = () => hideModal();
+            const hideModal = () => { ui.confirmModal.style.display = 'none'; ui.confirmYesBtn.removeEventListener('click', yesHandler); ui.confirmNoBtn.removeEventListener('click', noHandler); };
+            ui.confirmYesBtn.addEventListener('click', yesHandler); ui.confirmNoBtn.addEventListener('click', noHandler);
         }
 
+        // CARREGA E MAPEIA AS VOZES REAIS DO SEU COMPUTADOR/TELEMÓVEL (SOTA)
         function populateVoiceSelector() {
-            const availableVoices = [ { name: "Orus", id: "Orus" }, { name: "Puck", id: "Puck" }, { name: "Charon", id: "Charon" }, { name: "Kore", id: "Kore" }, { name: "Zephyr", id: "Zephyr" } ];
+            if (!('speechSynthesis' in window)) return;
+            browserVoices = window.speechSynthesis.getVoices();
+            if (browserVoices.length === 0) return; 
+
             ui.voiceSelector.innerHTML = '';
-            availableVoices.forEach(voice => {
+            
+            // Filtra primeiro as vozes em Português
+            let ptVoices = browserVoices.filter(v => v.lang.startsWith('pt'));
+            if (ptVoices.length === 0) ptVoices = browserVoices; 
+
+            ptVoices.forEach((voice, index) => {
                 const option = document.createElement('option');
-                option.textContent = voice.name; option.value = voice.id;
+                option.textContent = `${voice.name} (${voice.lang})`; 
+                option.value = index; // Guarda a posição exata da voz real no navegador
                 ui.voiceSelector.appendChild(option);
             });
         }
         
-        function getCurrentTimezoneDate() {
-            return new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'full', timeStyle: 'medium' });
+        // Garante que a lista de vozes reais seja carregada assim que o navegador as disponibilizar
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.onvoiceschanged = populateVoiceSelector;
         }
-
+        
+        function getCurrentTimezoneDate() { return new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'full', timeStyle: 'medium' }); }
         function updateClock() { ui.clockPanel.textContent = getCurrentTimezoneDate(); }
 
         async function main() {
             ui.userInput.placeholder = "Converse com o Androide Neural...";
             ui.userInput.disabled = false; ui.micBtn.disabled = false; ui.sendBtn.disabled = false;
             
-            setupScene();
-            setupLighting();
-            initializePhysics();
-            createAdvancedAndroid();
-            animate();
-            
-            initializeAudio();
-            populateVoiceSelector();
-            setupEventListeners();
-            
-            updateClock();
-            setInterval(updateClock, 1000);
+            setupScene(); setupLighting(); initializePhysics(); createAdvancedAndroid(); animate();
+            initializeAudio(); populateVoiceSelector(); setupEventListeners();
+            updateClock(); setInterval(updateClock, 1000);
             
             const appId = typeof __app_id !== 'undefined' ? __app_id : 'app-local-offline';
             await cognitiveCore.initialize(appId);
             
-            // Health Check no Backend Python real
             addMessage("Aferindo sincronia com o servidor neural (Python)...", "system");
             try {
                 const healthResponse = await fetch('/api/health');
                 const healthData = await healthResponse.json();
-                if (healthData.status === 'online') {
-                    addMessage(`✅ Link SOTA estabelecido. Motor Lógico: ${healthData.models.chat}`, "system");
-                }
-            } catch (e) {
-                addMessage("⚠️ Conexão direta. O backend Python pode estar em suspensão.", "system");
-            }
+                if (healthData.status === 'online') { addMessage(`✅ Link SOTA estabelecido. Motor Lógico: ${healthData.models.chat}`, "system"); }
+            } catch (e) { addMessage("⚠️ Conexão direta. O backend Python pode estar em suspensão.", "system"); }
             
-            use.load().then(model => {
-                sentenceEncoderModel = model;
-            }).catch(e => console.warn("Motor semântico falhou em carregar", e));
+            use.load().then(model => { sentenceEncoderModel = model; }).catch(e => console.warn("Motor semântico falhou em carregar", e));
         }
 
         main();
