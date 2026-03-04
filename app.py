@@ -25,11 +25,17 @@ logger = logging.getLogger("AndroideNeural")
 # Chave da Hugging Face exportada no ambiente
 HF_TOKEN = os.environ.get("HF_TOKEN", "")
 
-# --- ESTRATÉGIA DE MODELOS DE ALTA DISPONIBILIDADE ---
+# --- ESTRATÉGIA DE MODELOS DE ALTA DISPONIBILIDADE (2026) ---
 MODELS = {
     "chat": "Qwen/Qwen2.5-7B-Instruct",
-    "image_generation": "stabilityai/stable-diffusion-xl-base-1.0" # SDXL SOTA altamente disponível (Substituindo FLUX 1 que retornou 410)
 }
+
+# Cadeia de resiliência: Se um modelo for removido do tier gratuito (410 Gone), o sistema assume o próximo.
+IMAGE_MODELS_FALLBACK_CHAIN = [
+    "ByteDance/SDXL-Lightning",       # SOTA atual para serverless rápido (2026)
+    "prompthero/openjourney",         # Modelo consolidado e estável
+    "runwayml/stable-diffusion-v1-5"  # Fallback absoluto (nunca removido da HF)
+]
 
 # --- LIFESPAN E CONNECTION POOLING ---
 @asynccontextmanager
@@ -47,7 +53,7 @@ async def lifespan(app: FastAPI):
     await app.state.http_client.aclose()
     logger.info("HTTPX AsyncClient pool encerrado de forma limpa.")
 
-app = FastAPI(title="Androide Neural Backend Enterprise v5.8.1", lifespan=lifespan)
+app = FastAPI(title="Androide Neural Backend Enterprise v5.8.2", lifespan=lifespan)
 
 # CORS para permitir chamadas do frontend
 app.add_middleware(
@@ -57,7 +63,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# --- MODELOS PYDANTIC (Sincronizados com o Frontend) ---
+# --- MODELOS PYDANTIC ---
 class Message(BaseModel):
     role: str
     content: str
@@ -72,22 +78,23 @@ class SearchRequest(BaseModel):
 
 class ImageGenerateRequest(BaseModel):
     prompt: str = Field(..., min_length=1)
-    model: str = Field(default="flux-1")
+    model: str = Field(default="auto")
 
 class GenerateRequest(BaseModel):
     prompt: str = Field(..., min_length=1)
 
 # --- FUNÇÕES CORE (LLM e GERAÇÃO DE IMAGEM) ---
 async def call_hf_chat(client: httpx.AsyncClient, messages: List[Dict[str, str]], max_tokens: int = 1024) -> str:
-    """Chama a API de Inferência da Hugging Face no formato compatível com OpenAI (Chat Completions)."""
+    """Chama a API de Inferência da Hugging Face usando o novo roteador SOTA (Evita 410 Gone)."""
     if not HF_TOKEN:
         raise ValueError("HF_TOKEN não configurado no ambiente.")
         
-    url = f"https://api-inference.huggingface.co/models/{MODELS['chat']}/v1/chat/completions"
+    # ATUALIZAÇÃO SOTA 2026: Migração para o novo endpoint router.huggingface.co
+    url = "https://router.huggingface.co/hf-inference/v1/chat/completions"
     headers = {
         "Authorization": f"Bearer {HF_TOKEN}",
         "Content-Type": "application/json",
-        "x-use-cache": "false" # Garante respostas não cacheadas para maior variabilidade
+        "x-use-cache": "false" 
     }
     payload = {
         "model": MODELS["chat"],
@@ -106,7 +113,7 @@ async def call_hf_chat(client: httpx.AsyncClient, messages: List[Dict[str, str]]
             return data["choices"][0]["message"]["content"].strip()
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 503:
-                logger.warning(f"Modelo carregando (503). Retentativa {attempt + 1}/3 em {2 ** attempt}s...")
+                logger.warning(f"Modelo LLM carregando (503). Retentativa {attempt + 1}/3 em {2 ** attempt}s...")
                 await asyncio.sleep(2 ** attempt)
             else:
                 logger.error(f"Erro na API HF Chat: {e.response.text}")
@@ -118,39 +125,57 @@ async def call_hf_chat(client: httpx.AsyncClient, messages: List[Dict[str, str]]
     raise Exception("Falha após múltiplas retentativas (Modelo demorou muito para iniciar).")
 
 async def call_hf_image_generation(client: httpx.AsyncClient, prompt: str) -> str:
-    """Chama a API de Inferência do FLUX.1-schnell e retorna a imagem em Base64."""
+    """Gera imagem com sistema Enterprise de Fallback em Cadeia para proteção contra 410 Gone."""
     if not HF_TOKEN:
         raise ValueError("HF_TOKEN não configurado no ambiente.")
         
-    url = f"https://api-inference.huggingface.co/models/{MODELS['image_generation']}"
     headers = {
         "Authorization": f"Bearer {HF_TOKEN}",
         "Accept": "image/png"
     }
     payload = {"inputs": prompt}
-    
-    for attempt in range(4):
-        try:
-            response = await client.post(url, headers=headers, json=payload)
-            response.raise_for_status()
-            # Retorna o Base64 com prefixo para tag <img> html nativo
-            b64_encoded = base64.b64encode(response.content).decode("utf-8")
-            return f"data:image/jpeg;base64,{b64_encoded}"
-        except httpx.HTTPStatusError as e:
-            if e.response.status_code == 503:
-                logger.warning(f"Modelo Flux.1 carregando (503). Retentativa {attempt + 1}/4 em {3 ** attempt}s...")
-                await asyncio.sleep(3 ** attempt)
-            else:
-                logger.error(f"Erro na API Flux 1: {e.response.text}")
-                raise e
-        except Exception as e:
-            logger.error(f"Falha inesperada na geração de imagem: {str(e)}")
-            raise e
-            
-    raise Exception("Falha ao gerar imagem no Flux 1 (Timeout de inicialização do modelo).")
+    last_error_detail = "Erro desconhecido"
+
+    # Percorre a cadeia de modelos. Se um der 410/404, assume o próximo imediatamente.
+    for model_id in IMAGE_MODELS_FALLBACK_CHAIN:
+        url = f"https://api-inference.huggingface.co/models/{model_id}"
+        logger.info(f"Tentando geração de imagem via: {model_id}")
+        
+        for attempt in range(2): # 2 tentativas de cold-start por modelo
+            try:
+                response = await client.post(url, headers=headers, json=payload)
+                
+                # Defesa contra remoção de tier gratuito (410 Gone) ou inatividade (404)
+                if response.status_code in (410, 404):
+                    logger.warning(f"Modelo {model_id} rejeitado (Erro {response.status_code}). Acionando fallback...")
+                    last_error_detail = f"Erro {response.status_code} no modelo {model_id}"
+                    break # Interrompe as tentativas deste modelo e vai para o próximo na lista
+                    
+                response.raise_for_status()
+                
+                # Sucesso: Retorna Base64 limpo
+                b64_encoded = base64.b64encode(response.content).decode("utf-8")
+                logger.info(f"Imagem gerada com sucesso pelo modelo: {model_id}")
+                return f"data:image/jpeg;base64,{b64_encoded}"
+                
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code == 503:
+                    logger.warning(f"Cold-start no {model_id} (503). Retentativa {attempt + 1}/2...")
+                    await asyncio.sleep(3)
+                else:
+                    logger.error(f"Erro HTTP {e.response.status_code} no modelo {model_id}: {e.response.text}")
+                    last_error_detail = e.response.text
+                    break # Erros como 401 ou 429 barram o modelo atual, vai para o fallback
+            except Exception as e:
+                logger.error(f"Exceção no modelo {model_id}: {str(e)}")
+                last_error_detail = str(e)
+                break
+                
+    # Se o loop terminar sem retornar o base64, todos os modelos da cadeia falharam.
+    raise Exception(f"Esgotamento da cadeia de fallback de imagens. Detalhe do último erro: {last_error_detail}")
 
 async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, Any]:
-    """Scraper assíncrono do DuckDuckGo Lite para pesquisas na web e metadados de vídeo."""
+    """Scraper assíncrono do DuckDuckGo Lite com headers antifraude de nível de produção."""
     url = "https://html.duckduckgo.com/html/"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -168,26 +193,19 @@ async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, 
         response.raise_for_status()
         html = response.text
         
-        # Regex State-of-the-Art para extração limpa no DDG Lite sem BeautifulSoup
         results = []
         snippets_text = []
-        
-        # Encontra blocos de resultados
         blocks = re.findall(r'<div class="result results_links_deep highlight_d.*?>(.*?)</div>\s*</td>', html, re.DOTALL | re.IGNORECASE)
         
-        for block in blocks[:5]: # Pega os 5 primeiros
-            # Extrai Título
+        for block in blocks[:5]:
             title_match = re.search(r'<a class="result__url" href="[^"]*">(.*?)</a>', block, re.IGNORECASE | re.DOTALL)
-            # Extrai Link Real
             link_match = re.search(r'<a class="result__url" href="([^"]*)">', block, re.IGNORECASE)
-            # Extrai Snippet (Resumo)
             snippet_match = re.search(r'<a class="result__snippet[^"]*"[^>]*>(.*?)</a>', block, re.IGNORECASE | re.DOTALL)
             
             if link_match and title_match:
                 raw_title = re.sub(r'<[^>]+>', '', title_match.group(1)).strip()
                 raw_link = link_match.group(1)
                 
-                # Desofusca link do DDG (//duckduckgo.com/l/?uddg=...)
                 if 'uddg=' in raw_link:
                     import urllib.parse
                     parsed = urllib.parse.parse_qs(urllib.parse.urlparse(raw_link).query)
@@ -216,7 +234,6 @@ async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, 
 @app.get("/")
 async def serve_frontend():
     """Serve a interface principal (index.html) diretamente da pasta static."""
-    # Mapeamento corrigido para a arquitetura do repositório (static/index.html)
     static_dir = Path(__file__).parent / "static"
     index_path = static_dir / "index.html"
     
@@ -227,7 +244,6 @@ async def serve_frontend():
         status_code=404
     )
 
-# Monta o restante do diretório estático para suportar outros assets futuros (imagens, css extra, etc)
 static_dir_path = Path(__file__).parent / "static"
 if static_dir_path.exists():
     app.mount("/static", StaticFiles(directory=static_dir_path), name="static")
@@ -242,13 +258,11 @@ async def api_chat(request: Request, body: ChatRequest):
     """Lida com as requisições de conversação primária."""
     client = request.app.state.http_client
     
-    # Formatação de histórico para o formato do LLM
     formatted_messages = [
         {"role": "system", "content": "Você é um Androide Neural avançado altamente inteligente, conciso e sério. Você não usa emojis em excesso e responde de forma objetiva, científica e precisa. Você foi desenvolvido em um ecossistema Enterprise State of the Art."}
     ]
     
     for msg in body.history:
-        # LLMs geralmente aceitam role 'user' e 'assistant'
         role = "assistant" if msg.role == "model" else "user"
         formatted_messages.append({"role": role, "content": msg.content})
         
@@ -257,14 +271,12 @@ async def api_chat(request: Request, body: ChatRequest):
     try:
         response_text = await call_hf_chat(client, formatted_messages)
         
-        # Dedução simples de emoção baseada na resposta
         emotion = "neutral"
         lower_resp = response_text.lower()
         if any(w in lower_resp for w in ["infelizmente", "desculpe", "erro"]): emotion = "sad"
         elif any(w in lower_resp for w in ["excelente", "sucesso", "concluído", "feliz"]): emotion = "happy"
         elif any(w in lower_resp for w in ["analisando", "calculando", "processando"]): emotion = "thinking"
             
-        # Sugestões geradas por heurística (Pode ser refinado chamando o LLM para sugerir)
         suggestions = []
         if "?" in response_text:
             suggestions.append("Pode explicar com mais detalhes?")
@@ -301,19 +313,15 @@ async def api_search(request: Request, body: SearchRequest):
 
 @app.post("/api/image/generate")
 async def api_image_generate(request: Request, body: ImageGenerateRequest):
-    """Endpoint que intercepta requisições de design visual e injeta no modelo."""
+    """Endpoint que gera design visual usando fallback enterprise de modelos."""
     client = request.app.state.http_client
     try:
-        # CORREÇÃO SOTA: O modelo SDXL compreende bem linguagem natural.
-        logger.info(f"Iniciando geração de imagem ({MODELS['image_generation']}) para: {body.prompt}")
-        
+        logger.info(f"Processando pipeline de imagem para prompt: {body.prompt}")
         image_b64_url = await call_hf_image_generation(client, body.prompt)
-        
-        # O frontend renderiza através da tag image
         return JSONResponse(content={"image": image_b64_url})
     except Exception as e:
-        logger.error(f"Image Inference Error: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Erro no processamento da imagem: {str(e)}")
+        logger.error(f"Image Pipeline Erro Crítico: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"O pipeline de geração visual falhou: {str(e)}")
 
 # Fallback final de Inicialização via CLI (para quem usa `python app.py`)
 if __name__ == "__main__":
