@@ -4,6 +4,7 @@ import base64
 import asyncio
 import re
 import logging
+import urllib.parse
 from typing import List, Dict, Any, Optional
 from pathlib import Path
 from contextlib import asynccontextmanager
@@ -29,13 +30,6 @@ HF_TOKEN = os.environ.get("HF_TOKEN", "")
 MODELS = {
     "chat": "Qwen/Qwen2.5-7B-Instruct",
 }
-
-# Cadeia de resiliência: Se um modelo for removido do tier gratuito (410 Gone), o sistema assume o próximo.
-IMAGE_MODELS_FALLBACK_CHAIN = [
-    "ByteDance/SDXL-Lightning",       # SOTA atual para serverless rápido (2026)
-    "prompthero/openjourney",         # Modelo consolidado e estável
-    "runwayml/stable-diffusion-v1-5"  # Fallback absoluto (nunca removido da HF)
-]
 
 # --- LIFESPAN E CONNECTION POOLING ---
 @asynccontextmanager
@@ -124,55 +118,44 @@ async def call_hf_chat(client: httpx.AsyncClient, messages: List[Dict[str, str]]
             
     raise Exception("Falha após múltiplas retentativas (Modelo demorou muito para iniciar).")
 
-async def call_hf_image_generation(client: httpx.AsyncClient, prompt: str) -> str:
-    """Gera imagem com sistema Enterprise de Fallback em Cadeia para proteção contra 410 Gone."""
-    if not HF_TOKEN:
-        raise ValueError("HF_TOKEN não configurado no ambiente.")
-        
+async def call_external_image_generation(client: httpx.AsyncClient, prompt: str) -> str:
+    """
+    Substituição SOTA: Utiliza o gateway de difusão Pollinations.ai (Authless).
+    Roda modelos equivalentes ao FLUX/Midjourney sem depender da API restrita da Hugging Face.
+    """
+    # Formata o prompt com URL Encoding seguro
+    encoded_prompt = urllib.parse.quote(prompt)
+    
+    # enhance=true aciona melhorias de prompt automáticas por LLM no servidor deles
+    # nologo=true remove marca d'água
+    url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1024&height=1024&nologo=true&enhance=true"
+    
     headers = {
-        "Authorization": f"Bearer {HF_TOKEN}",
-        "Accept": "image/png"
+        "User-Agent": "AndroideNeural-Enterprise/5.8.2",
+        "Accept": "image/jpeg"
     }
-    payload = {"inputs": prompt}
-    last_error_detail = "Erro desconhecido"
 
-    # Percorre a cadeia de modelos. Se um der 410/404, assume o próximo imediatamente.
-    for model_id in IMAGE_MODELS_FALLBACK_CHAIN:
-        url = f"https://api-inference.huggingface.co/models/{model_id}"
-        logger.info(f"Tentando geração de imagem via: {model_id}")
-        
-        for attempt in range(2): # 2 tentativas de cold-start por modelo
-            try:
-                response = await client.post(url, headers=headers, json=payload)
-                
-                # Defesa contra remoção de tier gratuito (410 Gone) ou inatividade (404)
-                if response.status_code in (410, 404):
-                    logger.warning(f"Modelo {model_id} rejeitado (Erro {response.status_code}). Acionando fallback...")
-                    last_error_detail = f"Erro {response.status_code} no modelo {model_id}"
-                    break # Interrompe as tentativas deste modelo e vai para o próximo na lista
-                    
-                response.raise_for_status()
-                
-                # Sucesso: Retorna Base64 limpo
-                b64_encoded = base64.b64encode(response.content).decode("utf-8")
-                logger.info(f"Imagem gerada com sucesso pelo modelo: {model_id}")
-                return f"data:image/jpeg;base64,{b64_encoded}"
-                
-            except httpx.HTTPStatusError as e:
-                if e.response.status_code == 503:
-                    logger.warning(f"Cold-start no {model_id} (503). Retentativa {attempt + 1}/2...")
-                    await asyncio.sleep(3)
-                else:
-                    logger.error(f"Erro HTTP {e.response.status_code} no modelo {model_id}: {e.response.text}")
-                    last_error_detail = e.response.text
-                    break # Erros como 401 ou 429 barram o modelo atual, vai para o fallback
-            except Exception as e:
-                logger.error(f"Exceção no modelo {model_id}: {str(e)}")
-                last_error_detail = str(e)
-                break
-                
-    # Se o loop terminar sem retornar o base64, todos os modelos da cadeia falharam.
-    raise Exception(f"Esgotamento da cadeia de fallback de imagens. Detalhe do último erro: {last_error_detail}")
+    logger.info("Iniciando requisição de imagem via Cluster Externo de Difusão (Pollinations)...")
+    
+    for attempt in range(3):
+        try:
+            # Aumentamos o timeout pois a geração de imagens de alta resolução pode levar de 5 a 15 segundos
+            response = await client.get(url, headers=headers, timeout=30.0)
+            response.raise_for_status()
+            
+            # Sucesso: Converte o buffer binário da imagem JPEG para Base64 diretamente em memória
+            b64_encoded = base64.b64encode(response.content).decode("utf-8")
+            logger.info("Imagem sintetizada e codificada com sucesso.")
+            return f"data:image/jpeg;base64,{b64_encoded}"
+            
+        except httpx.HTTPStatusError as e:
+            logger.warning(f"Erro {e.response.status_code} no cluster de imagem. Retentativa {attempt + 1}/3...")
+            await asyncio.sleep(2)
+        except Exception as e:
+            logger.error(f"Falha na rede de geração de imagem: {str(e)}. Retentativa {attempt + 1}/3...")
+            await asyncio.sleep(2)
+            
+    raise Exception("Falha ao comunicar com o gateway de imagens após múltiplas retentativas.")
 
 async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, Any]:
     """Scraper assíncrono do DuckDuckGo Lite com headers antifraude de nível de produção."""
@@ -313,11 +296,12 @@ async def api_search(request: Request, body: SearchRequest):
 
 @app.post("/api/image/generate")
 async def api_image_generate(request: Request, body: ImageGenerateRequest):
-    """Endpoint que gera design visual usando fallback enterprise de modelos."""
+    """Endpoint que gera design visual usando infraestrutura externa após bloqueio da Hugging Face."""
     client = request.app.state.http_client
     try:
-        logger.info(f"Processando pipeline de imagem para prompt: {body.prompt}")
-        image_b64_url = await call_hf_image_generation(client, body.prompt)
+        logger.info(f"Processando pipeline de imagem SOTA para prompt: {body.prompt}")
+        # Chamada redirecionada para a nova arquitetura que contorna o erro 410
+        image_b64_url = await call_external_image_generation(client, body.prompt)
         return JSONResponse(content={"image": image_b64_url})
     except Exception as e:
         logger.error(f"Image Pipeline Erro Crítico: {str(e)}")
