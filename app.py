@@ -1,10 +1,9 @@
 import os
 import json
-import base64
 import asyncio
-import re
 import logging
 import urllib.parse
+from html.parser import HTMLParser
 from typing import List, Dict, Any, Optional
 from pathlib import Path
 from contextlib import asynccontextmanager
@@ -23,7 +22,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger("AndroideNeural")
 
-# Chave da Hugging Face exportada no ambiente
 HF_TOKEN = os.environ.get("HF_TOKEN", "")
 
 # --- ESTRATÉGIA DE MODELOS DE ALTA DISPONIBILIDADE (2026) ---
@@ -47,9 +45,8 @@ async def lifespan(app: FastAPI):
     await app.state.http_client.aclose()
     logger.info("HTTPX AsyncClient pool encerrado de forma limpa.")
 
-app = FastAPI(title="Androide Neural Backend Enterprise v5.8.2", lifespan=lifespan)
+app = FastAPI(title="Androide Neural Backend Enterprise v5.8.3", lifespan=lifespan)
 
-# CORS para permitir chamadas do frontend
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -57,7 +54,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# --- MODELOS PYDANTIC ---
+# --- MODELOS PYDANTIC (Sincronizado com UI v5.8.3) ---
 class Message(BaseModel):
     role: str
     content: str
@@ -70,20 +67,62 @@ class ChatRequest(BaseModel):
 class SearchRequest(BaseModel):
     query: str = Field(..., min_length=1)
 
-class ImageGenerateRequest(BaseModel):
-    prompt: str = Field(..., min_length=1)
-    model: str = Field(default="auto")
-
 class GenerateRequest(BaseModel):
     prompt: str = Field(..., min_length=1)
 
-# --- FUNÇÕES CORE (LLM e GERAÇÃO DE IMAGEM) ---
+# --- PARSER ESTRUTURAL SOTA PARA BUSCA WEB ---
+class DDGLiteParser(HTMLParser):
+    """
+    Parser semântico que blinda o sistema contra alterações visuais no DOM do provedor de busca.
+    Ignora regex frágil e opera sobre a árvore AST nativa do Python.
+    """
+    def __init__(self):
+        super().__init__()
+        self.results = []
+        self.current_item = None
+        self.in_title = False
+        self.in_snippet = False
+        self.capture_text = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs_dict = dict(attrs)
+        # Identifica a âncora principal de um resultado blindado pela chave 'uddg='
+        if tag == 'a' and 'href' in attrs_dict:
+            href = attrs_dict['href']
+            if 'uddg=' in href:
+                parsed = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
+                clean_href = parsed.get('uddg', [href])[0]
+                self.current_item = {'uri': clean_href, 'title': '', 'snippet': ''}
+                self.in_title = True
+                self.capture_text = []
+        # Identifica a célula da tabela que guarda a descrição
+        elif tag == 'td' and attrs_dict.get('class') == 'result-snippet':
+            if self.current_item is not None:
+                self.in_snippet = True
+                self.capture_text = []
+
+    def handle_data(self, data):
+        if self.in_title or self.in_snippet:
+            self.capture_text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == 'a' and self.in_title:
+            if self.current_item is not None:
+                self.current_item['title'] = "".join(self.capture_text).strip()
+            self.in_title = False
+        elif tag == 'td' and self.in_snippet:
+            if self.current_item is not None:
+                self.current_item['snippet'] = "".join(self.capture_text).strip()
+                self.results.append(self.current_item)
+                self.current_item = None # Reseta o buffer após extrair o snippet atrelado ao título
+            self.in_snippet = False
+
+# --- FUNÇÕES CORE DA IA ---
 async def call_hf_chat(client: httpx.AsyncClient, messages: List[Dict[str, str]], max_tokens: int = 1024) -> str:
-    """Chama a API de Inferência da Hugging Face usando o novo roteador SOTA (Evita 410 Gone)."""
+    """Chama a API de Inferência da Hugging Face."""
     if not HF_TOKEN:
         raise ValueError("HF_TOKEN não configurado no ambiente.")
         
-    # ATUALIZAÇÃO SOTA 2026: Migração para o novo endpoint router.huggingface.co
     url = "https://router.huggingface.co/hf-inference/v1/chat/completions"
     headers = {
         "Authorization": f"Bearer {HF_TOKEN}",
@@ -98,7 +137,6 @@ async def call_hf_chat(client: httpx.AsyncClient, messages: List[Dict[str, str]]
         "top_p": 0.9,
     }
     
-    # Retry com Exponential Backoff
     for attempt in range(3):
         try:
             response = await client.post(url, headers=headers, json=payload)
@@ -118,96 +156,42 @@ async def call_hf_chat(client: httpx.AsyncClient, messages: List[Dict[str, str]]
             
     raise Exception("Falha após múltiplas retentativas (Modelo demorou muito para iniciar).")
 
-async def call_external_image_generation(client: httpx.AsyncClient, prompt: str) -> str:
-    """
-    Substituição SOTA: Utiliza o gateway de difusão Pollinations.ai (Authless).
-    Roda modelos equivalentes ao FLUX/Midjourney sem depender da API restrita da Hugging Face.
-    """
-    # Formata o prompt com URL Encoding seguro
-    encoded_prompt = urllib.parse.quote(prompt)
-    
-    # enhance=true aciona melhorias de prompt automáticas por LLM no servidor deles
-    # nologo=true remove marca d'água
-    url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1024&height=1024&nologo=true&enhance=true"
-    
-    headers = {
-        "User-Agent": "AndroideNeural-Enterprise/5.8.2",
-        "Accept": "image/jpeg"
-    }
-
-    logger.info("Iniciando requisição de imagem via Cluster Externo de Difusão (Pollinations)...")
-    
-    for attempt in range(3):
-        try:
-            # Aumentamos o timeout pois a geração de imagens de alta resolução pode levar de 5 a 15 segundos
-            response = await client.get(url, headers=headers, timeout=30.0)
-            response.raise_for_status()
-            
-            # Sucesso: Converte o buffer binário da imagem JPEG para Base64 diretamente em memória
-            b64_encoded = base64.b64encode(response.content).decode("utf-8")
-            logger.info("Imagem sintetizada e codificada com sucesso.")
-            return f"data:image/jpeg;base64,{b64_encoded}"
-            
-        except httpx.HTTPStatusError as e:
-            logger.warning(f"Erro {e.response.status_code} no cluster de imagem. Retentativa {attempt + 1}/3...")
-            await asyncio.sleep(2)
-        except Exception as e:
-            logger.error(f"Falha na rede de geração de imagem: {str(e)}. Retentativa {attempt + 1}/3...")
-            await asyncio.sleep(2)
-            
-    raise Exception("Falha ao comunicar com o gateway de imagens após múltiplas retentativas.")
-
 async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, Any]:
-    """Scraper assíncrono do DuckDuckGo Lite com headers antifraude de nível de produção."""
-    url = "https://html.duckduckgo.com/html/"
+    """Scraper com Parser AST SOTA para máxima resiliência anti-bot."""
+    url = "https://lite.duckduckgo.com/lite/"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
         "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
-        "Referer": "https://duckduckgo.com/",
-        "Sec-Fetch-Dest": "document",
-        "Sec-Fetch-Mode": "navigate",
-        "Sec-Fetch-Site": "same-origin"
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Origin": "https://lite.duckduckgo.com",
+        "Referer": "https://lite.duckduckgo.com/"
     }
     data = {"q": query}
     
     try:
-        response = await client.post(url, headers=headers, data=data)
+        response = await client.post(url, headers=headers, data=data, timeout=15.0)
         response.raise_for_status()
-        html = response.text
         
-        results = []
-        snippets_text = []
-        blocks = re.findall(r'<div class="result results_links_deep highlight_d.*?>(.*?)</div>\s*</td>', html, re.DOTALL | re.IGNORECASE)
+        parser = DDGLiteParser()
+        parser.feed(response.text)
         
-        for block in blocks[:5]:
-            title_match = re.search(r'<a class="result__url" href="[^"]*">(.*?)</a>', block, re.IGNORECASE | re.DOTALL)
-            link_match = re.search(r'<a class="result__url" href="([^"]*)">', block, re.IGNORECASE)
-            snippet_match = re.search(r'<a class="result__snippet[^"]*"[^>]*>(.*?)</a>', block, re.IGNORECASE | re.DOTALL)
+        # Limita aos 5 melhores resultados absolutos para preservar contexto do LLM
+        top_results = parser.results[:5]
+        
+        if not top_results:
+            return {"text": "A pesquisa não retornou resultados específicos no momento.", "sources": []}
             
-            if link_match and title_match:
-                raw_title = re.sub(r'<[^>]+>', '', title_match.group(1)).strip()
-                raw_link = link_match.group(1)
-                
-                if 'uddg=' in raw_link:
-                    import urllib.parse
-                    parsed = urllib.parse.parse_qs(urllib.parse.urlparse(raw_link).query)
-                    if 'uddg' in parsed:
-                        raw_link = parsed['uddg'][0]
-                
-                snippet = ""
-                if snippet_match:
-                    snippet = re.sub(r'<[^>]+>', '', snippet_match.group(1)).strip()
-                    snippets_text.append(f"[{raw_title}]: {snippet}")
-                    
-                results.append({"title": raw_title, "uri": raw_link, "snippet": snippet})
-        
-        if not results:
-            return {"text": "A pesquisa não retornou resultados específicos.", "sources": []}
-            
+        snippets_text = [f"[{r['title']}]: {r['snippet']}" for r in top_results]
         combined_text = "Resumo dos resultados obtidos:\n" + "\n".join(snippets_text)
-        return {"text": combined_text, "sources": results}
         
+        return {"text": combined_text, "sources": top_results}
+        
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code in (403, 429):
+            logger.warning("Bloqueio temporário (Rate Limit) do provedor de busca.")
+            return {"text": "O mecanismo de busca bloqueou a requisição temporariamente devido ao alto volume. Tente novamente em instantes.", "sources": []}
+        raise e
     except Exception as e:
         logger.error(f"Falha na busca web profunda: {str(e)}")
         return {"text": f"Ocorreu uma falha no sistema de busca neural. Erro: {str(e)}", "sources": []}
@@ -216,7 +200,6 @@ async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, 
 
 @app.get("/")
 async def serve_frontend():
-    """Serve a interface principal (index.html) diretamente da pasta static."""
     static_dir = Path(__file__).parent / "static"
     index_path = static_dir / "index.html"
     
@@ -233,12 +216,10 @@ if static_dir_path.exists():
 
 @app.get("/api/health")
 async def health_check():
-    """Endpoint de aferição de link SOTA chamado pelo frontend."""
     return {"status": "online", "models": MODELS}
 
 @app.post("/api/chat")
 async def api_chat(request: Request, body: ChatRequest):
-    """Lida com as requisições de conversação primária."""
     client = request.app.state.http_client
     
     formatted_messages = [
@@ -275,7 +256,7 @@ async def api_chat(request: Request, body: ChatRequest):
 
 @app.post("/api/generate")
 async def api_generate(request: Request, body: GenerateRequest):
-    """Endpoint de geração bruta para pesquisas profundas e sínteses."""
+    """Endpoint utilizado pela Auditoria SOTA e Pesquisa Profunda."""
     client = request.app.state.http_client
     messages = [{"role": "user", "content": body.prompt}]
     try:
@@ -286,26 +267,13 @@ async def api_generate(request: Request, body: GenerateRequest):
 
 @app.post("/api/search")
 async def api_search(request: Request, body: SearchRequest):
-    """Endpoint unificado de pesquisa para modo Live Web e requisições de Vídeo."""
+    """Endpoint unificado de pesquisa Web blindada e YouTube."""
     client = request.app.state.http_client
     try:
         search_data = await robust_web_search(client, body.query)
         return JSONResponse(content=search_data)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-
-@app.post("/api/image/generate")
-async def api_image_generate(request: Request, body: ImageGenerateRequest):
-    """Endpoint que gera design visual usando infraestrutura externa após bloqueio da Hugging Face."""
-    client = request.app.state.http_client
-    try:
-        logger.info(f"Processando pipeline de imagem SOTA para prompt: {body.prompt}")
-        # Chamada redirecionada para a nova arquitetura que contorna o erro 410
-        image_b64_url = await call_external_image_generation(client, body.prompt)
-        return JSONResponse(content={"image": image_b64_url})
-    except Exception as e:
-        logger.error(f"Image Pipeline Erro Crítico: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"O pipeline de geração visual falhou: {str(e)}")
 
 # Fallback final de Inicialização via CLI (para quem usa `python app.py`)
 if __name__ == "__main__":
