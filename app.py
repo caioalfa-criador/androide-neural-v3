@@ -25,7 +25,8 @@ logging.basicConfig(
 logger = logging.getLogger("AndroideNeural")
 
 HF_TOKEN = os.environ.get("HF_TOKEN", "").strip()
-HF_BASE = "https://router.huggingface.co"  # ✅ NOVO ENDPOINT OFICIAL
+# Rota oficial de inferência atualizada (API Gateway)
+HF_BASE = "https://router.huggingface.co/hf-inference"
 
 MODELS = {
     "chat": os.environ.get("HF_CHAT_MODEL", "Qwen/Qwen2.5-7B-Instruct"),
@@ -34,10 +35,10 @@ MODELS = {
 # ───────────────────────────────────────────────────────────────────────────────
 # TUNING PARA HF FREE
 # ───────────────────────────────────────────────────────────────────────────────
-MAX_CONCURRENCY = int(os.environ.get("MAX_CONCURRENCY", "5"))          # 4~6 é o sweet spot no free
-HF_MAX_RETRIES = int(os.environ.get("HF_MAX_RETRIES", "7"))            # segura cold start e rate limit
-HF_BACKOFF_BASE = float(os.environ.get("HF_BACKOFF_BASE", "1.6"))      # exponencial “lento” (free)
-HF_TIMEOUT_TOTAL = float(os.environ.get("HF_TIMEOUT_TOTAL", "140.0"))  # Qwen 7B pode demorar
+MAX_CONCURRENCY = int(os.environ.get("MAX_CONCURRENCY", "5"))          
+HF_MAX_RETRIES = int(os.environ.get("HF_MAX_RETRIES", "7"))            
+HF_BACKOFF_BASE = float(os.environ.get("HF_BACKOFF_BASE", "1.6"))      
+HF_TIMEOUT_TOTAL = float(os.environ.get("HF_TIMEOUT_TOTAL", "140.0"))  
 HF_TIMEOUT_CONNECT = float(os.environ.get("HF_TIMEOUT_CONNECT", "10.0"))
 
 # Rate limit simples em memória (por IP)
@@ -69,7 +70,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Androide Neural Backend (Enterprise SOTA)", lifespan=lifespan)
 
 app.add_middleware(
-    CORSMIDDLEWARE := CORSMiddleware,
+    CORSMiddleware,
     allow_origins=allow_origins,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -124,7 +125,6 @@ def _normalize_messages(messages: List[Dict[str, str]]) -> List[Dict[str, str]]:
     return out
 
 def _messages_to_prompt(messages: List[Dict[str, str]]) -> str:
-    # Prompt universal pro HF classic
     parts = []
     for m in messages:
         r = m["role"]
@@ -151,7 +151,6 @@ async def _hf_request_with_retries(
         try:
             resp = await client.request(method, url, headers=headers, json=json_payload, data=data_payload)
 
-            # Retentáveis típicos no HF free:
             if resp.status_code in (429, 503, 504):
                 retry_after = resp.headers.get("Retry-After")
                 if retry_after:
@@ -166,12 +165,10 @@ async def _hf_request_with_retries(
                 await asyncio.sleep(sleep_s)
                 continue
 
-            # Erros permanentes (400/401/403/404 etc)
             resp.raise_for_status()
             return resp
 
         except httpx.HTTPStatusError as e:
-            # 4xx/5xx não retentável (exceto já tratado acima)
             body = ""
             try:
                 body = e.response.text[:1200]
@@ -207,17 +204,16 @@ async def call_hf_chat(
 
     messages = _normalize_messages(messages)
 
-    # A) OpenAI-like (quando suportado via router)
+    # Nova arquitetura de rota exige o 'model' no payload para o gateway direcionar corretamente
     url_openai_like = f"{HF_BASE}/models/{MODELS['chat']}/v1/chat/completions"
     payload_openai_like = {
-        # NÃO mandar "model" aqui evita 400 em alguns gateways
+        "model": MODELS['chat'], 
         "messages": messages,
         "max_tokens": max_tokens,
         "temperature": 0.7,
         "top_p": 0.9,
     }
 
-    # B) HF classic (compatibilidade máxima)
     url_hf_classic = f"{HF_BASE}/models/{MODELS['chat']}"
     prompt = _messages_to_prompt(messages)
     payload_hf_classic = {
@@ -234,7 +230,6 @@ async def call_hf_chat(
     }
 
     async with sem:
-        # 1) tenta OpenAI-like
         try:
             resp = await _hf_request_with_retries(
                 client, "POST", url_openai_like, headers, json_payload=payload_openai_like
@@ -244,19 +239,16 @@ async def call_hf_chat(
         except Exception as e:
             logger.warning(f"OpenAI-like falhou, fallback para HF classic. Motivo: {e}")
 
-        # 2) fallback classic
         resp2 = await _hf_request_with_retries(
             client, "POST", url_hf_classic, headers, json_payload=payload_hf_classic
         )
         data2 = resp2.json()
 
-        # formatos comuns do HF classic
         if isinstance(data2, list) and data2 and isinstance(data2[0], dict):
             return str(data2[0].get("generated_text", "")).strip()
         if isinstance(data2, dict) and "generated_text" in data2:
             return str(data2["generated_text"]).strip()
 
-        # fallback final
         return str(data2).strip()
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -273,14 +265,12 @@ async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, 
     sources: List[Dict[str, str]] = []
     snippets_text: List[str] = []
 
-    # Camada 1: DDG HTML (pode bloquear no HF)
     try:
         ddg_url = "https://html.duckduckgo.com/html/"
         resp = await client.post(ddg_url, headers=headers, data={"q": query}, timeout=10.0)
         if resp.status_code == 200:
             html = resp.text
 
-            # Title/Link
             results = list(re.finditer(
                 r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>',
                 html, re.IGNORECASE | re.DOTALL
@@ -290,7 +280,6 @@ async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, 
                 link = m.group(1)
                 title = re.sub(r"<[^>]+>", "", m.group(2)).strip()
 
-                # snippet próximo do resultado
                 tail = html[m.end(): m.end() + 2000]
                 sn = re.search(
                     r'(<a[^>]+class="result__snippet[^"]*"[^>]*>.*?</a>|<div[^>]+class="result__snippet[^"]*"[^>]*>.*?</div>)',
@@ -303,7 +292,6 @@ async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, 
     except Exception as e:
         logger.warning(f"DuckDuckGo falhou/bloqueou: {e}")
 
-    # Camada 2: Wikipedia (estável)
     if not sources:
         logger.info("Fallback Wikipedia API...")
         try:
@@ -388,7 +376,6 @@ async def api_chat(request: Request, body: ChatRequest):
     try:
         response_text = await call_hf_chat(client, sem, formatted_messages, max_tokens=768)
 
-        # heurística simples de emoção (mantive do seu estilo)
         emotion = "neutral"
         lower = response_text.lower()
         if any(w in lower for w in ["infelizmente", "desculpe", "erro", "falha"]):
@@ -410,7 +397,6 @@ async def api_chat(request: Request, body: ChatRequest):
         })
 
     except httpx.HTTPStatusError as e:
-        # devolve status real + corpo pra UI mostrar (teu HTML captura)
         body_text = ""
         try:
             body_text = e.response.text
