@@ -110,31 +110,26 @@ async def call_hf_chat(client: httpx.AsyncClient, messages: List[Dict[str, str]]
     raise Exception("Falha após múltiplas retentativas (Modelo demorou muito para iniciar).")
 
 async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, Any]:
-    """Scraper assíncrono do DuckDuckGo HTML com Regex (Versão validada e restabelecida)."""
+    """Scraper Restaurado: Versão validada original do seu código funcional."""
     url = "https://html.duckduckgo.com/html/"
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-        "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
-        "Referer": "https://duckduckgo.com/",
-        "Sec-Fetch-Dest": "document",
-        "Sec-Fetch-Mode": "navigate",
-        "Sec-Fetch-Site": "same-origin"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
     data = {"q": query}
     
     try:
-        response = await client.post(url, headers=headers, data=data, timeout=15.0)
+        # Request simples como era antes
+        response = await client.post(url, headers=headers, data=data)
         response.raise_for_status()
         html = response.text
         
         results = []
         snippets_text = []
         
-        # Encontra blocos de resultados usando a Regex SOTA
+        # Regex Original Funcional
         blocks = re.findall(r'<div class="result results_links_deep highlight_d.*?>(.*?)</div>\s*</td>', html, re.DOTALL | re.IGNORECASE)
         
-        for block in blocks[:5]:
+        for block in blocks[:5]: 
             title_match = re.search(r'<a class="result__url" href="[^"]*">(.*?)</a>', block, re.IGNORECASE | re.DOTALL)
             link_match = re.search(r'<a class="result__url" href="([^"]*)">', block, re.IGNORECASE)
             snippet_match = re.search(r'<a class="result__snippet[^"]*"[^>]*>(.*?)</a>', block, re.IGNORECASE | re.DOTALL)
@@ -143,7 +138,7 @@ async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, 
                 raw_title = re.sub(r'<[^>]+>', '', title_match.group(1)).strip()
                 raw_link = link_match.group(1)
                 
-                # Desofusca link do DDG
+                # Tratamento de Link DDG Original
                 if 'uddg=' in raw_link:
                     parsed = urllib.parse.parse_qs(urllib.parse.urlparse(raw_link).query)
                     if 'uddg' in parsed:
@@ -162,11 +157,6 @@ async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, 
         combined_text = "Resumo dos resultados obtidos:\n" + "\n".join(snippets_text)
         return {"text": combined_text, "sources": results}
         
-    except httpx.HTTPStatusError as e:
-        if e.response.status_code in (403, 429):
-            logger.warning("Bloqueio temporário (Rate Limit) do provedor de busca.")
-            return {"text": "O mecanismo de busca bloqueou a requisição temporariamente devido ao alto volume. Tente novamente em instantes.", "sources": []}
-        raise e
     except Exception as e:
         logger.error(f"Falha na busca web profunda: {str(e)}")
         return {"text": f"Ocorreu uma falha no sistema de busca neural. Erro: {str(e)}", "sources": []}
