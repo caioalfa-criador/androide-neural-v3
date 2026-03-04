@@ -4,7 +4,7 @@ import logging
 import urllib.parse
 import re
 import time
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from pathlib import Path
 from contextlib import asynccontextmanager
 
@@ -15,7 +15,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-# --- CONFIGURAÇÃO E LOGGING ---
+# ───────────────────────────────────────────────────────────────────────────────
+# LOGGING
+# ───────────────────────────────────────────────────────────────────────────────
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - [%(levelname)s] - %(name)s - %(message)s"
@@ -23,53 +25,38 @@ logging.basicConfig(
 logger = logging.getLogger("AndroideNeural")
 
 HF_TOKEN = os.environ.get("HF_TOKEN", "").strip()
+HF_BASE = "https://router.huggingface.co"  # ✅ NOVO ENDPOINT OFICIAL
 
-# --- MODELOS ---
 MODELS = {
     "chat": os.environ.get("HF_CHAT_MODEL", "Qwen/Qwen2.5-7B-Instruct"),
 }
 
-# --- CORS (evita ficar 100% aberto por padrão) ---
-# Para permitir tudo: CORS_ORIGINS="*"
-# Para permitir lista: CORS_ORIGINS="https://site1.com,https://site2.com"
+# ───────────────────────────────────────────────────────────────────────────────
+# TUNING PARA HF FREE
+# ───────────────────────────────────────────────────────────────────────────────
+MAX_CONCURRENCY = int(os.environ.get("MAX_CONCURRENCY", "5"))          # 4~6 é o sweet spot no free
+HF_MAX_RETRIES = int(os.environ.get("HF_MAX_RETRIES", "7"))            # segura cold start e rate limit
+HF_BACKOFF_BASE = float(os.environ.get("HF_BACKOFF_BASE", "1.6"))      # exponencial “lento” (free)
+HF_TIMEOUT_TOTAL = float(os.environ.get("HF_TIMEOUT_TOTAL", "140.0"))  # Qwen 7B pode demorar
+HF_TIMEOUT_CONNECT = float(os.environ.get("HF_TIMEOUT_CONNECT", "10.0"))
+
+# Rate limit simples em memória (por IP)
+RL_WINDOW_SEC = int(os.environ.get("RL_WINDOW_SEC", "25"))
+RL_MAX_REQ = int(os.environ.get("RL_MAX_REQ", "35"))
+_rl_state: Dict[str, List[float]] = {}
+
+# CORS configurável
 CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "*").strip()
 if CORS_ORIGINS == "*":
     allow_origins = ["*"]
 else:
     allow_origins = [o.strip() for o in CORS_ORIGINS.split(",") if o.strip()]
 
-# --- LIMITES PARA HF GRÁTIS ---
-MAX_CONCURRENCY = int(os.environ.get("MAX_CONCURRENCY", "6"))  # seguro no grátis
-HF_MAX_RETRIES = int(os.environ.get("HF_MAX_RETRIES", "6"))
-HF_BASE_BACKOFF = float(os.environ.get("HF_BASE_BACKOFF", "1.5"))
-HF_TIMEOUT_TOTAL = float(os.environ.get("HF_TIMEOUT_TOTAL", "120.0"))
-HF_TIMEOUT_CONNECT = float(os.environ.get("HF_TIMEOUT_CONNECT", "10.0"))
-
-# --- Rate limit simples (em memória) para evitar abuso ---
-# Regras por IP: N req por janela
-RL_WINDOW_SEC = int(os.environ.get("RL_WINDOW_SEC", "20"))
-RL_MAX_REQ = int(os.environ.get("RL_MAX_REQ", "30"))
-_rl_state: Dict[str, List[float]] = {}  # ip -> timestamps
-
-
-def _rate_limit(ip: str):
-    now = time.time()
-    arr = _rl_state.get(ip, [])
-    # remove fora da janela
-    arr = [t for t in arr if (now - t) <= RL_WINDOW_SEC]
-    if len(arr) >= RL_MAX_REQ:
-        raise HTTPException(
-            status_code=429,
-            detail=f"Rate limit excedido. Tente novamente em alguns segundos. (janela={RL_WINDOW_SEC}s)"
-        )
-    arr.append(now)
-    _rl_state[ip] = arr
-
-
-# --- LIFESPAN E CONNECTION POOLING ---
+# ───────────────────────────────────────────────────────────────────────────────
+# FASTAPI LIFESPAN
+# ───────────────────────────────────────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # No grátis, não vale exagerar em conexões
     limits = httpx.Limits(max_keepalive_connections=20, max_connections=40)
     timeout = httpx.Timeout(HF_TIMEOUT_TOTAL, connect=HF_TIMEOUT_CONNECT)
     app.state.http_client = httpx.AsyncClient(timeout=timeout, limits=limits)
@@ -77,19 +64,20 @@ async def lifespan(app: FastAPI):
     logger.info("HTTPX AsyncClient + Semáforo inicializados.")
     yield
     await app.state.http_client.aclose()
-    logger.info("HTTPX AsyncClient pool encerrado com sucesso.")
+    logger.info("HTTPX AsyncClient encerrado com sucesso.")
 
-
-app = FastAPI(title="Androide Neural Backend Enterprise", lifespan=lifespan)
+app = FastAPI(title="Androide Neural Backend (Enterprise SOTA)", lifespan=lifespan)
 
 app.add_middleware(
-    CORSMiddleware,
+    CORSMIDDLEWARE := CORSMiddleware,
     allow_origins=allow_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# --- MODELOS PYDANTIC ---
+# ───────────────────────────────────────────────────────────────────────────────
+# MODELOS Pydantic
+# ───────────────────────────────────────────────────────────────────────────────
 class Message(BaseModel):
     role: str
     content: str
@@ -105,126 +93,142 @@ class SearchRequest(BaseModel):
 class GenerateRequest(BaseModel):
     prompt: str = Field(..., min_length=1)
 
+# ───────────────────────────────────────────────────────────────────────────────
+# UTILS
+# ───────────────────────────────────────────────────────────────────────────────
+def _rate_limit(ip: str):
+    now = time.time()
+    arr = _rl_state.get(ip, [])
+    arr = [t for t in arr if (now - t) <= RL_WINDOW_SEC]
+    if len(arr) >= RL_MAX_REQ:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Rate limit excedido. Tente novamente em alguns segundos. (janela={RL_WINDOW_SEC}s)"
+        )
+    arr.append(now)
+    _rl_state[ip] = arr
 
-# --- HELPERS HF ---
 def _normalize_messages(messages: List[Dict[str, str]]) -> List[Dict[str, str]]:
-    """Normaliza roles para um conjunto compatível com OpenAI-like."""
     allowed = {"system", "user", "assistant"}
-    out = []
+    out: List[Dict[str, str]] = []
     for m in messages:
         role = (m.get("role") or "user").strip().lower()
         content = (m.get("content") or "").strip()
         if not content:
             continue
+        if role in {"model", "bot"}:
+            role = "assistant"
         if role not in allowed:
-            # muita UI manda "model"; outras mandam "bot"
-            if role in {"model", "bot"}:
-                role = "assistant"
-            else:
-                role = "user"
+            role = "user"
         out.append({"role": role, "content": content})
     return out
 
+def _messages_to_prompt(messages: List[Dict[str, str]]) -> str:
+    # Prompt universal pro HF classic
+    parts = []
+    for m in messages:
+        r = m["role"]
+        c = m["content"]
+        if r == "system":
+            parts.append(f"[SYSTEM]\n{c}")
+        elif r == "user":
+            parts.append(f"[USER]\n{c}")
+        else:
+            parts.append(f"[ASSISTANT]\n{c}")
+    return "\n\n".join(parts) + "\n\n[ASSISTANT]\n"
 
 async def _hf_request_with_retries(
     client: httpx.AsyncClient,
     method: str,
     url: str,
     headers: Dict[str, str],
-    json_payload: Dict[str, Any] | None = None,
-    data_payload: Any | None = None,
+    json_payload: Optional[Dict[str, Any]] = None,
+    data_payload: Any = None,
     max_retries: int = HF_MAX_RETRIES,
-):
-    """
-    Retry robusto p/ HF grátis: 503/504/429 comuns.
-    Respeita Retry-After quando presente.
-    """
-    last_exc = None
+) -> httpx.Response:
+    last_err: Optional[Exception] = None
     for attempt in range(1, max_retries + 1):
         try:
             resp = await client.request(method, url, headers=headers, json=json_payload, data=data_payload)
-            # Alguns 5xx/429 devem retentar
+
+            # Retentáveis típicos no HF free:
             if resp.status_code in (429, 503, 504):
                 retry_after = resp.headers.get("Retry-After")
                 if retry_after:
-                    sleep_s = float(retry_after)
+                    try:
+                        sleep_s = float(retry_after)
+                    except Exception:
+                        sleep_s = (HF_BACKOFF_BASE ** (attempt - 1)) + (0.07 * attempt)
                 else:
-                    # backoff exponencial com jitter simples
-                    sleep_s = (HF_BASE_BACKOFF ** (attempt - 1)) + (0.05 * attempt)
-                logger.warning(f"HF temporário {resp.status_code}. Tentativa {attempt}/{max_retries}. Sleep {sleep_s:.2f}s")
+                    sleep_s = (HF_BACKOFF_BASE ** (attempt - 1)) + (0.07 * attempt)
+
+                logger.warning(f"HF temporário {resp.status_code} | tentativa {attempt}/{max_retries} | sleep {sleep_s:.2f}s")
                 await asyncio.sleep(sleep_s)
                 continue
 
+            # Erros permanentes (400/401/403/404 etc)
             resp.raise_for_status()
             return resp
+
         except httpx.HTTPStatusError as e:
-            last_exc = e
-            logger.error(f"HF HTTPStatusError {e.response.status_code}: {e.response.text[:500]}")
+            # 4xx/5xx não retentável (exceto já tratado acima)
+            body = ""
+            try:
+                body = e.response.text[:1200]
+            except Exception:
+                body = "<no-body>"
+            logger.error(f"HF HTTP {e.response.status_code}: {body}")
             raise
+
         except Exception as e:
-            last_exc = e
-            sleep_s = (HF_BASE_BACKOFF ** (attempt - 1)) + (0.05 * attempt)
-            logger.warning(f"HF falha de rede/inesperada: {e}. Tentativa {attempt}/{max_retries}. Sleep {sleep_s:.2f}s")
+            last_err = e
+            sleep_s = (HF_BACKOFF_BASE ** (attempt - 1)) + (0.07 * attempt)
+            logger.warning(f"HF falha de rede/inesperada: {e} | tentativa {attempt}/{max_retries} | sleep {sleep_s:.2f}s")
             await asyncio.sleep(sleep_s)
 
-    raise Exception(f"Falha após {max_retries} tentativas. Último erro: {last_exc}")
+    raise Exception(f"Falha após {max_retries} tentativas. Último erro: {last_err}")
 
-
-async def call_hf_chat(client: httpx.AsyncClient, sem: asyncio.Semaphore, messages: List[Dict[str, str]], max_tokens: int = 512) -> str:
-    """
-    Estratégia dupla:
-    A) Tenta OpenAI-like: /v1/chat/completions
-    B) Fallback HF classic: /models/{id} com inputs + parameters
-
-    Isso cobre a maioria dos casos no modo gratuito.
-    """
+# ───────────────────────────────────────────────────────────────────────────────
+# HF CHAT (OpenAI-like + fallback HF classic)
+# ───────────────────────────────────────────────────────────────────────────────
+async def call_hf_chat(
+    client: httpx.AsyncClient,
+    sem: asyncio.Semaphore,
+    messages: List[Dict[str, str]],
+    max_tokens: int = 768
+) -> str:
     if not HF_TOKEN:
         raise ValueError("HF_TOKEN não configurado no ambiente.")
 
     headers = {
         "Authorization": f"Bearer {HF_TOKEN}",
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
     }
 
     messages = _normalize_messages(messages)
 
-    # A) OpenAI-like (quando disponível)
-    url_openai_like = f"https://api-inference.huggingface.co/models/{MODELS['chat']}/v1/chat/completions"
+    # A) OpenAI-like (quando suportado via router)
+    url_openai_like = f"{HF_BASE}/models/{MODELS['chat']}/v1/chat/completions"
     payload_openai_like = {
-        # Em alguns gateways, mandar "model" dá ruim; aqui deixamos só se você quiser forçar:
-        # "model": MODELS["chat"],
+        # NÃO mandar "model" aqui evita 400 em alguns gateways
         "messages": messages,
         "max_tokens": max_tokens,
         "temperature": 0.7,
         "top_p": 0.9,
     }
 
-    # B) HF classic
-    url_hf_classic = f"https://api-inference.huggingface.co/models/{MODELS['chat']}"
-    # Converte messages em prompt simples (compatibilidade universal)
-    prompt_lines = []
-    for m in messages:
-        r = m["role"]
-        c = m["content"]
-        if r == "system":
-            prompt_lines.append(f"[SYSTEM]\n{c}")
-        elif r == "user":
-            prompt_lines.append(f"[USER]\n{c}")
-        else:
-            prompt_lines.append(f"[ASSISTANT]\n{c}")
-    prompt = "\n\n".join(prompt_lines) + "\n\n[ASSISTANT]\n"
-
+    # B) HF classic (compatibilidade máxima)
+    url_hf_classic = f"{HF_BASE}/models/{MODELS['chat']}"
+    prompt = _messages_to_prompt(messages)
     payload_hf_classic = {
         "inputs": prompt,
         "parameters": {
-            # HF classic usa max_new_tokens
             "max_new_tokens": max_tokens,
             "temperature": 0.7,
             "top_p": 0.9,
             "return_full_text": False,
         },
         "options": {
-            # reduz 503 de cold start, mas no grátis ainda pode ocorrer
             "wait_for_model": True
         }
     }
@@ -232,78 +236,74 @@ async def call_hf_chat(client: httpx.AsyncClient, sem: asyncio.Semaphore, messag
     async with sem:
         # 1) tenta OpenAI-like
         try:
-            resp = await _hf_request_with_retries(client, "POST", url_openai_like, headers, json_payload=payload_openai_like)
+            resp = await _hf_request_with_retries(
+                client, "POST", url_openai_like, headers, json_payload=payload_openai_like
+            )
             data = resp.json()
-            # formato OpenAI-like
             return data["choices"][0]["message"]["content"].strip()
         except Exception as e:
-            logger.warning(f"OpenAI-like falhou, usando fallback HF classic. Motivo: {e}")
+            logger.warning(f"OpenAI-like falhou, fallback para HF classic. Motivo: {e}")
 
-        # 2) fallback HF classic
-        resp2 = await _hf_request_with_retries(client, "POST", url_hf_classic, headers, json_payload=payload_hf_classic)
+        # 2) fallback classic
+        resp2 = await _hf_request_with_retries(
+            client, "POST", url_hf_classic, headers, json_payload=payload_hf_classic
+        )
         data2 = resp2.json()
 
-        # HF classic pode retornar:
-        # - list[{"generated_text": "..."}]
-        # - {"generated_text": "..."} (varia)
+        # formatos comuns do HF classic
         if isinstance(data2, list) and data2 and isinstance(data2[0], dict):
-            gen = data2[0].get("generated_text", "")
-            return str(gen).strip()
+            return str(data2[0].get("generated_text", "")).strip()
         if isinstance(data2, dict) and "generated_text" in data2:
             return str(data2["generated_text"]).strip()
 
-        # Alguns modelos retornam outra estrutura
+        # fallback final
         return str(data2).strip()
 
-
-# --- BUSCA WEB ROBUSTA ---
+# ───────────────────────────────────────────────────────────────────────────────
+# WEB SEARCH (DDG + Wikipedia fallback)
+# ───────────────────────────────────────────────────────────────────────────────
 async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, Any]:
-    """
-    No HF grátis, DDG costuma bloquear. Mantemos:
-    - Tentativa DDG (com parser ajustado)
-    - Fallback Wikipedia (muito mais estável)
-    """
     headers = {
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
+        "User-Agent": (
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/120 Safari/537.36"
+        )
     }
 
-    sources = []
-    snippets_text = []
+    sources: List[Dict[str, str]] = []
+    snippets_text: List[str] = []
 
-    # Camada 1: DuckDuckGo HTML
+    # Camada 1: DDG HTML (pode bloquear no HF)
     try:
         ddg_url = "https://html.duckduckgo.com/html/"
-        resp = await client.post(ddg_url, headers=headers, data={"q": query})
+        resp = await client.post(ddg_url, headers=headers, data={"q": query}, timeout=10.0)
         if resp.status_code == 200:
             html = resp.text
 
-            # cada resultado costuma ter <a class="result__a" href="...">TITLE</a>
-            for m in re.finditer(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', html, re.IGNORECASE | re.DOTALL):
-                link = m.group(1)
-                title_html = m.group(2)
-                title = re.sub(r"<[^>]+>", "", title_html).strip()
+            # Title/Link
+            results = list(re.finditer(
+                r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>',
+                html, re.IGNORECASE | re.DOTALL
+            ))
 
-                # snippet: <a class="result__snippet"...> ou <div class="result__snippet"...>
-                snippet = ""
+            for m in results[:5]:
+                link = m.group(1)
+                title = re.sub(r"<[^>]+>", "", m.group(2)).strip()
+
+                # snippet próximo do resultado
+                tail = html[m.end(): m.end() + 2000]
                 sn = re.search(
                     r'(<a[^>]+class="result__snippet[^"]*"[^>]*>.*?</a>|<div[^>]+class="result__snippet[^"]*"[^>]*>.*?</div>)',
-                    html[m.end(): m.end() + 2000],
-                    re.IGNORECASE | re.DOTALL
+                    tail, re.IGNORECASE | re.DOTALL
                 )
-                if sn:
-                    snippet = re.sub(r"<[^>]+>", "", sn.group(1)).strip()
+                snippet = re.sub(r"<[^>]+>", "", sn.group(1)).strip() if sn else ""
 
                 sources.append({"title": title, "uri": link, "snippet": snippet})
                 snippets_text.append(f"[{title}]: {snippet}")
-
-                if len(sources) >= 5:
-                    break
-        else:
-            logger.warning(f"DDG retornou status {resp.status_code}")
     except Exception as e:
         logger.warning(f"DuckDuckGo falhou/bloqueou: {e}")
 
-    # Camada 2: Wikipedia fallback
+    # Camada 2: Wikipedia (estável)
     if not sources:
         logger.info("Fallback Wikipedia API...")
         try:
@@ -311,29 +311,27 @@ async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, 
                 "https://pt.wikipedia.org/w/api.php?"
                 f"action=query&list=search&srsearch={urllib.parse.quote(query)}&utf8=&format=json"
             )
-            wiki_res = await client.get(wiki_url, headers=headers)
+            wiki_res = await client.get(wiki_url, headers=headers, timeout=10.0)
             if wiki_res.status_code == 200:
                 results = wiki_res.json().get("query", {}).get("search", [])
                 for r in results[:5]:
                     title = r.get("title", "")
-                    snippet = re.sub(r"<[^>]+>", "", r.get("snippet", ""))  # remove tags
+                    snippet = re.sub(r"<[^>]+>", "", r.get("snippet", ""))
                     link = f"https://pt.wikipedia.org/wiki/{urllib.parse.quote(title)}"
                     sources.append({"title": title, "uri": link, "snippet": snippet})
                     snippets_text.append(f"[{title}]: {snippet}")
         except Exception as e:
-            logger.error(f"Wikipedia fallback falhou: {e}")
+            logger.error(f"Fallback Wikipedia falhou: {e}")
 
     if not sources:
-        return {
-            "text": "Nenhuma fonte retornou resultados (possível bloqueio/rede).",
-            "sources": []
-        }
+        return {"text": "Nenhuma fonte retornou resultados (bloqueio/rede).", "sources": []}
 
     combined_text = "Resumo dos resultados obtidos:\n" + "\n".join(snippets_text)
     return {"text": combined_text, "sources": sources}
 
-
-# --- ENDPOINTS ---
+# ───────────────────────────────────────────────────────────────────────────────
+# ROTAS
+# ───────────────────────────────────────────────────────────────────────────────
 @app.get("/")
 async def serve_frontend():
     static_dir = Path(__file__).parent / "static"
@@ -354,6 +352,7 @@ async def health_check():
     return {
         "status": "online",
         "models": MODELS,
+        "hf_base": HF_BASE,
         "max_concurrency": MAX_CONCURRENCY,
         "rate_limit": {"window_sec": RL_WINDOW_SEC, "max_req": RL_MAX_REQ},
         "cors": allow_origins,
@@ -367,21 +366,20 @@ async def api_chat(request: Request, body: ChatRequest):
     client: httpx.AsyncClient = request.app.state.http_client
     sem: asyncio.Semaphore = request.app.state.hf_sem
 
-    formatted_messages = [{
+    formatted_messages: List[Dict[str, str]] = [{
         "role": "system",
         "content": (
             "Você é um Androide Neural avançado, conciso e sério. "
-            "Responda de forma objetiva, científica e precisa."
+            "Responda de forma objetiva, científica e precisa. "
+            "Sem floreios e sem emojis em excesso."
         )
     }]
 
-    # preserva roles quando possível
     for msg in body.history:
-        role = (msg.role or "").strip().lower()
+        role = (msg.role or "user").strip().lower()
         if role == "model":
             role = "assistant"
         if role not in {"system", "user", "assistant"}:
-            # fallback seguro
             role = "user"
         formatted_messages.append({"role": role, "content": msg.content})
 
@@ -390,14 +388,14 @@ async def api_chat(request: Request, body: ChatRequest):
     try:
         response_text = await call_hf_chat(client, sem, formatted_messages, max_tokens=768)
 
-        # emoção (simples)
+        # heurística simples de emoção (mantive do seu estilo)
         emotion = "neutral"
-        lower_resp = response_text.lower()
-        if any(w in lower_resp for w in ["infelizmente", "desculpe", "erro"]):
+        lower = response_text.lower()
+        if any(w in lower for w in ["infelizmente", "desculpe", "erro", "falha"]):
             emotion = "sad"
-        elif any(w in lower_resp for w in ["excelente", "sucesso", "concluído"]):
+        elif any(w in lower for w in ["excelente", "sucesso", "concluído", "ótimo"]):
             emotion = "happy"
-        elif any(w in lower_resp for w in ["analisando", "calculando", "processando"]):
+        elif any(w in lower for w in ["analisando", "calculando", "processando", "avaliando"]):
             emotion = "thinking"
 
         suggestions = []
@@ -410,9 +408,15 @@ async def api_chat(request: Request, body: ChatRequest):
             "emotion": emotion,
             "suggested_prompts": suggestions
         })
+
     except httpx.HTTPStatusError as e:
-        # devolve status real e um trecho do body pra depurar
-        raise HTTPException(status_code=e.response.status_code, detail=e.response.text[:1000])
+        # devolve status real + corpo pra UI mostrar (teu HTML captura)
+        body_text = ""
+        try:
+            body_text = e.response.text
+        except Exception:
+            body_text = ""
+        raise HTTPException(status_code=e.response.status_code, detail=body_text[:1500] or "Erro HTTP na Hugging Face Router")
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -428,7 +432,12 @@ async def api_generate(request: Request, body: GenerateRequest):
         response_text = await call_hf_chat(client, sem, messages, max_tokens=768)
         return JSONResponse(content={"text": response_text})
     except httpx.HTTPStatusError as e:
-        raise HTTPException(status_code=e.response.status_code, detail=e.response.text[:1000])
+        body_text = ""
+        try:
+            body_text = e.response.text
+        except Exception:
+            body_text = ""
+        raise HTTPException(status_code=e.response.status_code, detail=body_text[:1500] or "Erro HTTP na Hugging Face Router")
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -446,6 +455,6 @@ async def api_search(request: Request, body: SearchRequest):
 
 if __name__ == "__main__":
     import uvicorn
-    # Em Spaces, geralmente roda sem reload
     reload_flag = os.environ.get("UVICORN_RELOAD", "0").strip() == "1"
-    uvicorn.run("app:app", host="0.0.0.0", port=int(os.environ.get("PORT", "8000")), log_level="info", reload=reload_flag)
+    port = int(os.environ.get("PORT", "8000"))
+    uvicorn.run("app:app", host="0.0.0.0", port=port, log_level="info", reload=reload_flag)
