@@ -3,7 +3,7 @@ import json
 import asyncio
 import logging
 import urllib.parse
-import re  # AQUI ESTÁ A CORREÇÃO CRÍTICA (Expressões Regulares)
+import re
 from typing import List, Dict, Any, Optional
 from pathlib import Path
 from contextlib import asynccontextmanager
@@ -24,7 +24,7 @@ logger = logging.getLogger("AndroideNeural")
 
 HF_TOKEN = os.environ.get("HF_TOKEN", "")
 
-# --- ESTRATÉGIA DE MODELOS DE ALTA DISPONIBILIDADE (2026) ---
+# --- ESTRATÉGIA DE MODELOS DE ALTA DISPONIBILIDADE ---
 MODELS = {
     "chat": "Qwen/Qwen2.5-7B-Instruct",
 }
@@ -32,7 +32,6 @@ MODELS = {
 # --- LIFESPAN E CONNECTION POOLING ---
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Configuração de pool de conexões HTTP de alta performance
     limits = httpx.Limits(max_keepalive_connections=100, max_connections=200)
     timeout = httpx.Timeout(120.0, connect=10.0)
     
@@ -45,7 +44,7 @@ async def lifespan(app: FastAPI):
     await app.state.http_client.aclose()
     logger.info("HTTPX AsyncClient pool encerrado de forma limpa.")
 
-app = FastAPI(title="Androide Neural Backend Enterprise v5.8.3", lifespan=lifespan)
+app = FastAPI(title="Androide Neural Backend Enterprise", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -54,7 +53,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# --- MODELOS PYDANTIC (Sincronizado com UI v5.8.3) ---
+# --- MODELOS PYDANTIC ---
 class Message(BaseModel):
     role: str
     content: str
@@ -72,16 +71,18 @@ class GenerateRequest(BaseModel):
 
 # --- FUNÇÕES CORE DA IA ---
 async def call_hf_chat(client: httpx.AsyncClient, messages: List[Dict[str, str]], max_tokens: int = 1024) -> str:
-    """Chama a API de Inferência da Hugging Face."""
+    """Chama a API de Inferência da Hugging Face - URL CORRIGIDA PARA EVITAR 404."""
     if not HF_TOKEN:
         raise ValueError("HF_TOKEN não configurado no ambiente.")
         
-    url = "https://router.huggingface.co/hf-inference/v1/chat/completions"
+    # URL Restaurada e garantida para compatibilidade OpenAI no Hugging Face
+    url = f"https://api-inference.huggingface.co/models/{MODELS['chat']}/v1/chat/completions"
+    
     headers = {
         "Authorization": f"Bearer {HF_TOKEN}",
-        "Content-Type": "application/json",
-        "x-use-cache": "false" 
+        "Content-Type": "application/json"
     }
+    
     payload = {
         "model": MODELS["chat"],
         "messages": messages,
@@ -92,7 +93,7 @@ async def call_hf_chat(client: httpx.AsyncClient, messages: List[Dict[str, str]]
     
     for attempt in range(3):
         try:
-            response = await client.post(url, headers=headers, json=payload)
+            response = await client.post(url, headers=headers, json=payload, timeout=30.0)
             response.raise_for_status()
             data = response.json()
             return data["choices"][0]["message"]["content"].strip()
@@ -101,7 +102,7 @@ async def call_hf_chat(client: httpx.AsyncClient, messages: List[Dict[str, str]]
                 logger.warning(f"Modelo LLM carregando (503). Retentativa {attempt + 1}/3 em {2 ** attempt}s...")
                 await asyncio.sleep(2 ** attempt)
             else:
-                logger.error(f"Erro na API HF Chat: {e.response.text}")
+                logger.error(f"Erro HTTP {e.response.status_code} na API HF Chat: {e.response.text}")
                 raise e
         except Exception as e:
             logger.error(f"Falha inesperada no HF Chat: {str(e)}")
@@ -110,56 +111,70 @@ async def call_hf_chat(client: httpx.AsyncClient, messages: List[Dict[str, str]]
     raise Exception("Falha após múltiplas retentativas (Modelo demorou muito para iniciar).")
 
 async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, Any]:
-    """Scraper Restaurado: Versão validada original do seu código funcional."""
-    url = "https://html.duckduckgo.com/html/"
+    """Scraper Restaurado e Blindado (Double-Layer Fallback)."""
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
-    data = {"q": query}
     
+    sources = []
+    snippets_text = []
+
+    # Camada 1: DuckDuckGo HTML (Regex Original Restaurado)
     try:
-        # Request simples como era antes
-        response = await client.post(url, headers=headers, data=data)
-        response.raise_for_status()
-        html = response.text
+        ddg_url = "https://html.duckduckgo.com/html/"
+        response = await client.post(ddg_url, headers=headers, data={"q": query}, timeout=10.0)
         
-        results = []
-        snippets_text = []
-        
-        # Regex Original Funcional
-        blocks = re.findall(r'<div class="result results_links_deep highlight_d.*?>(.*?)</div>\s*</td>', html, re.DOTALL | re.IGNORECASE)
-        
-        for block in blocks[:5]: 
-            title_match = re.search(r'<a class="result__url" href="[^"]*">(.*?)</a>', block, re.IGNORECASE | re.DOTALL)
-            link_match = re.search(r'<a class="result__url" href="([^"]*)">', block, re.IGNORECASE)
-            snippet_match = re.search(r'<a class="result__snippet[^"]*"[^>]*>(.*?)</a>', block, re.IGNORECASE | re.DOTALL)
+        if response.status_code == 200:
+            html = response.text
+            blocks = re.findall(r'<div class="result results_links_deep highlight_d.*?>(.*?)</div>\s*</td>', html, re.DOTALL | re.IGNORECASE)
             
-            if link_match and title_match:
-                raw_title = re.sub(r'<[^>]+>', '', title_match.group(1)).strip()
-                raw_link = link_match.group(1)
+            for block in blocks[:5]:
+                title_match = re.search(r'<a class="result__url" href="[^"]*">(.*?)</a>', block, re.IGNORECASE | re.DOTALL)
+                link_match = re.search(r'<a class="result__url" href="([^"]*)">', block, re.IGNORECASE)
+                snippet_match = re.search(r'<a class="result__snippet[^"]*"[^>]*>(.*?)</a>', block, re.IGNORECASE | re.DOTALL)
                 
-                # Tratamento de Link DDG Original
-                if 'uddg=' in raw_link:
-                    parsed = urllib.parse.parse_qs(urllib.parse.urlparse(raw_link).query)
-                    if 'uddg' in parsed:
-                        raw_link = parsed['uddg'][0]
-                
-                snippet = ""
-                if snippet_match:
-                    snippet = re.sub(r'<[^>]+>', '', snippet_match.group(1)).strip()
-                    snippets_text.append(f"[{raw_title}]: {snippet}")
+                if link_match and title_match:
+                    raw_title = re.sub(r'<[^>]+>', '', title_match.group(1)).strip()
+                    raw_link = link_match.group(1)
                     
-                results.append({"title": raw_title, "uri": raw_link, "snippet": snippet})
-        
-        if not results:
-            return {"text": "A pesquisa não retornou resultados específicos no momento.", "sources": []}
-            
-        combined_text = "Resumo dos resultados obtidos:\n" + "\n".join(snippets_text)
-        return {"text": combined_text, "sources": results}
-        
+                    if 'uddg=' in raw_link:
+                        parsed = urllib.parse.parse_qs(urllib.parse.urlparse(raw_link).query)
+                        if 'uddg' in parsed:
+                            raw_link = parsed['uddg'][0]
+                    
+                    snippet = ""
+                    if snippet_match:
+                        snippet = re.sub(r'<[^>]+>', '', snippet_match.group(1)).strip()
+                        
+                    sources.append({"title": raw_title, "uri": raw_link, "snippet": snippet})
+                    snippets_text.append(f"[{raw_title}]: {snippet}")
     except Exception as e:
-        logger.error(f"Falha na busca web profunda: {str(e)}")
-        return {"text": f"Ocorreu uma falha no sistema de busca neural. Erro: {str(e)}", "sources": []}
+        logger.warning(f"DuckDuckGo falhou ou foi bloqueado: {str(e)}")
+
+    # Camada 2 (SOTA): Fallback para Wikipedia API se o DDG bloquear o IP do Space
+    if not sources:
+        logger.info("Iniciando Fallback da Wikipedia API (Anti-Bot Bypass)...")
+        try:
+            wiki_url = f"https://pt.wikipedia.org/w/api.php?action=query&list=search&srsearch={urllib.parse.quote(query)}&utf8=&format=json"
+            wiki_res = await client.get(wiki_url, headers=headers, timeout=10.0)
+            
+            if wiki_res.status_code == 200:
+                results = wiki_res.json().get("query", {}).get("search", [])
+                for r in results[:5]:
+                    title = r.get("title", "")
+                    snippet = re.sub(r'<[^>]+>', '', r.get("snippet", "")) 
+                    link = f"https://pt.wikipedia.org/wiki/{urllib.parse.quote(title)}"
+                    
+                    sources.append({"title": title, "uri": link, "snippet": snippet})
+                    snippets_text.append(f"[{title}]: {snippet}")
+        except Exception as e:
+            logger.error(f"Fallback da Wikipedia falhou: {str(e)}")
+
+    if not sources:
+        return {"text": "Os provedores de busca bloquearam a requisição do servidor. Nenhuma informação foi extraída.", "sources": []}
+        
+    combined_text = "Resumo dos resultados obtidos:\n" + "\n".join(snippets_text)
+    return {"text": combined_text, "sources": sources}
 
 # --- ENDPOINTS DA API E ROTAS ---
 
@@ -182,12 +197,10 @@ if static_dir_path.exists():
 
 @app.get("/api/health")
 async def health_check():
-    """Endpoint de aferição de link SOTA chamado pelo frontend."""
     return {"status": "online", "models": MODELS}
 
 @app.post("/api/chat")
 async def api_chat(request: Request, body: ChatRequest):
-    """Lida com as requisições de conversação primária."""
     client = request.app.state.http_client
     
     formatted_messages = [
@@ -224,7 +237,6 @@ async def api_chat(request: Request, body: ChatRequest):
 
 @app.post("/api/generate")
 async def api_generate(request: Request, body: GenerateRequest):
-    """Endpoint utilizado pela Auditoria SOTA e Pesquisa Profunda."""
     client = request.app.state.http_client
     messages = [{"role": "user", "content": body.prompt}]
     try:
@@ -235,7 +247,6 @@ async def api_generate(request: Request, body: GenerateRequest):
 
 @app.post("/api/search")
 async def api_search(request: Request, body: SearchRequest):
-    """Endpoint unificado de pesquisa Web blindada e YouTube."""
     client = request.app.state.http_client
     try:
         search_data = await robust_web_search(client, body.query)
