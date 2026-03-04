@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -214,14 +215,22 @@ async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, 
 
 @app.get("/")
 async def serve_frontend():
-    """Serve a interface principal (index.html) diretamente na raiz do servidor."""
-    index_path = Path(__file__).parent / "index.html"
+    """Serve a interface principal (index.html) diretamente da pasta static."""
+    # Mapeamento corrigido para a arquitetura do repositório (static/index.html)
+    static_dir = Path(__file__).parent / "static"
+    index_path = static_dir / "index.html"
+    
     if index_path.exists():
         return FileResponse(index_path)
     return HTMLResponse(
-        content="<h1>Interface Não Encontrada</h1><p>Certifique-te de que o ficheiro <code>index.html</code> está na mesma pasta que o ficheiro <code>app.py</code>.</p>", 
+        content="<h1>Interface Não Encontrada</h1><p>Certifique-se de que o ficheiro <code>index.html</code> está na pasta <code>static/</code>.</p>", 
         status_code=404
     )
+
+# Monta o restante do diretório estático para suportar outros assets futuros (imagens, css extra, etc)
+static_dir_path = Path(__file__).parent / "static"
+if static_dir_path.exists():
+    app.mount("/static", StaticFiles(directory=static_dir_path), name="static")
 
 @app.get("/api/health")
 async def health_check():
