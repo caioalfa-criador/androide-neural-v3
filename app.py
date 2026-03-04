@@ -35,10 +35,10 @@ def get_realtime_clock() -> str:
 HF_TOKEN = os.environ.get("HF_TOKEN", "").strip()
 HF_BASE = "https://router.huggingface.co"
 
-# ⚡ ARQUITETURA DE REDUNDÂNCIA (CASCATA): Motor Principal + Motor de Resgate 100% Compatível
+# ⚡ ARQUITETURA DE REDUNDÂNCIA (CASCATA)
 MODELS = {
     "primary": os.environ.get("HF_CHAT_MODEL", "Qwen/Qwen2.5-7B-Instruct"),
-    "fallback": "meta-llama/Llama-3.2-3B-Instruct"  # Seguro, rápido e suporta System Prompts
+    "fallback": "meta-llama/Llama-3.2-3B-Instruct" # Backup rápido, suporta System Prompt perfeitamente
 }
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -99,7 +99,7 @@ def _rate_limit(ip: str):
     arr = _rl_state.get(ip, [])
     arr = [t for t in arr if (now - t) <= RL_WINDOW_SEC]
     if len(arr) >= RL_MAX_REQ:
-        raise HTTPException(status_code=429, detail=f"Rate limit excedido.")
+        raise HTTPException(status_code=429, detail="Rate limit excedido.")
     arr.append(now)
     _rl_state[ip] = arr
 
@@ -136,7 +136,7 @@ async def _hf_request_with_retries(client: httpx.AsyncClient, method: str, url: 
     raise Exception(f"Falha após {max_retries} tentativas. Último erro: {last_err}")
 
 # ───────────────────────────────────────────────────────────────────────────────
-# HF CHAT (ROTEAMENTO EM CASCATA SOTA & BLINDAGEM DE PENALIDADES)
+# HF CHAT (ROTEAMENTO EM CASCATA SOTA)
 # ───────────────────────────────────────────────────────────────────────────────
 async def call_hf_chat(client: httpx.AsyncClient, sem: asyncio.Semaphore, messages: List[Dict[str, str]], max_tokens: int = 768) -> str:
     if not HF_TOKEN: raise ValueError("HF_TOKEN ausente.")
@@ -144,7 +144,6 @@ async def call_hf_chat(client: httpx.AsyncClient, sem: asyncio.Semaphore, messag
     messages = _normalize_messages(messages)
     url_unified_v1 = f"{HF_BASE}/v1/chat/completions"
     
-    # ⚡ ENGINE DE CASCATA
     models_to_try = [MODELS["primary"], MODELS["fallback"]]
     last_error = None
 
@@ -154,9 +153,9 @@ async def call_hf_chat(client: httpx.AsyncClient, sem: asyncio.Semaphore, messag
                 "model": model_id, 
                 "messages": messages,
                 "max_tokens": max_tokens,
-                "temperature": 0.3, # Corta criatividade/alucinação
+                "temperature": 0.3, 
                 "top_p": 0.85,
-                "frequency_penalty": 0.5, # Parâmetro SOTA compatível com OpenAI para evitar loops de palavras/idiomas
+                "frequency_penalty": 0.5, # Ajuste SOTA para API compatível, evita loop infinito
             }
             try:
                 logger.info(f"Acionando motor neural: {model_id}")
@@ -164,54 +163,87 @@ async def call_hf_chat(client: httpx.AsyncClient, sem: asyncio.Semaphore, messag
                 data = resp.json()
                 return data["choices"][0]["message"]["content"].strip()
             except Exception as e:
-                logger.warning(f"Motor {model_id} falhou. Engatando próximo motor... Erro: {e}")
+                logger.warning(f"Motor {model_id} falhou. Engatando resgate... Erro: {e}")
                 last_error = e
                 continue 
         
         raise Exception(f"Colapso total da malha neural. Nenhum modelo respondeu. Erro fatal: {last_error}")
 
 # ───────────────────────────────────────────────────────────────────────────────
-# WEB SEARCH (WHITELABEL + ANTI-SEO)
+# ⚡ INTERCEPTADOR DE NOTÍCIAS EM TEMPO REAL (SOTA)
+# ───────────────────────────────────────────────────────────────────────────────
+async def fetch_breaking_news(client: httpx.AsyncClient, query: str) -> List[str]:
+    """Usa o protocolo RSS para extrair Breaking News reais das últimas horas"""
+    # when:1d obriga a retornar apenas do dia de hoje, matando notícias velhas
+    encoded_query = urllib.parse.quote(f"{query} when:1d")
+    url = f"https://news.google.com/rss/search?q={encoded_query}&hl=pt-BR&gl=BR&ceid=BR:pt-419"
+    
+    news_snippets = []
+    try:
+        resp = await client.get(url, timeout=10.0)
+        if resp.status_code == 200:
+            items = re.findall(r'<item>(.*?)</item>', resp.text, re.DOTALL | re.IGNORECASE)
+            for item in items[:5]:
+                title_match = re.search(r'<title>(.*?)</title>', item, re.IGNORECASE)
+                date_match = re.search(r'<pubDate>(.*?)</pubDate>', item, re.IGNORECASE)
+                
+                if title_match:
+                    title = title_match.group(1).replace("<![CDATA[", "").replace("]]>", "").strip()
+                    date_raw = date_match.group(1).strip() if date_match else "Hoje"
+                    
+                    try:
+                        dt_obj = datetime.strptime(date_raw, "%a, %d %b %Y %H:%M:%S %Z")
+                        dt_br = dt_obj.replace(tzinfo=timezone.utc).astimezone(BR_TZ)
+                        date_str = dt_br.strftime("%d/%m/%Y às %H:%M")
+                    except:
+                        date_str = date_raw
+
+                    news_snippets.append(f"[PLANTÃO EM TEMPO REAL - Publicado em: {date_str}] Fato: {title}")
+    except Exception as e:
+        logger.warning(f"Interceptador de Notícias falhou: {e}")
+    
+    return news_snippets
+
+# ───────────────────────────────────────────────────────────────────────────────
+# WEB SEARCH HÍBRIDO (DDG + BREAKING NEWS)
 # ───────────────────────────────────────────────────────────────────────────────
 async def robust_web_search(client: httpx.AsyncClient, query: str) -> Dict[str, Any]:
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"}
-    snippets_text: List[str] = []
+    
+    final_context = []
 
+    # 1. ⚡ ATAQUE AO PLANTÃO DE NOTÍCIAS (Notícias das últimas 24h)
+    breaking_news = await fetch_breaking_news(client, query)
+    if breaking_news:
+        final_context.append("🚨 [MANCHETES DE ÚLTIMA HORA (ÚLTIMAS 24H)]:")
+        final_context.extend(breaking_news)
+
+    # 2. BUSCA WEB CONVENCIONAL (DuckDuckGo para contexto de fundo)
     try:
         ddg_url = "https://html.duckduckgo.com/html/"
-        resp = await client.post(ddg_url, headers=headers, data={"q": query}, timeout=15.0)
+        resp = await client.post(ddg_url, headers=headers, data={"q": query}, timeout=10.0)
         if resp.status_code == 200:
             html = resp.text
             results = list(re.finditer(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', html, re.IGNORECASE | re.DOTALL))
-            for m in results[:6]: 
+            web_snippets = []
+            for m in results[:4]: 
                 title = re.sub(r"<[^>]+>", "", m.group(2)).strip()
                 tail = html[m.end(): m.end() + 2500]
                 sn = re.search(r'(<a[^>]+class="result__snippet[^"]*"[^>]*>.*?</a>|<div[^>]+class="result__snippet[^"]*"[^>]*>.*?</div>)', tail, re.IGNORECASE | re.DOTALL)
                 snippet = re.sub(r"<[^>]+>", "", sn.group(1)).strip() if sn else ""
                 if title and snippet:
-                    snippets_text.append(f"Fato/Manchete: {title} - {snippet}\n")
+                    web_snippets.append(f"Site Web: {title} - {snippet}")
+            
+            if web_snippets:
+                final_context.append("\n📄 [RESULTADOS GERAIS DA INTERNET]:")
+                final_context.extend(web_snippets)
     except Exception as e:
-        logger.warning(f"DuckDuckGo falhou/bloqueou: {e}")
+        logger.warning(f"DuckDuckGo falhou: {e}")
 
-    if not snippets_text:
-        logger.info("Fallback Wikipedia API...")
-        try:
-            wiki_url = f"https://pt.wikipedia.org/w/api.php?action=query&list=search&srsearch={urllib.parse.quote(query)}&utf8=&format=json"
-            wiki_res = await client.get(wiki_url, headers=headers, timeout=10.0)
-            if wiki_res.status_code == 200:
-                results = wiki_res.json().get("query", {}).get("search", [])
-                for r in results[:5]:
-                    title = r.get("title", "")
-                    snippet = re.sub(r"<[^>]+>", "", r.get("snippet", ""))
-                    if title and snippet:
-                        snippets_text.append(f"Fato Histórico/Registro: {title} - {snippet}\n")
-        except Exception as e:
-            logger.error(f"Fallback Wikipedia falhou: {e}")
-
-    if not snippets_text:
+    if not final_context:
         return {"text": "Acesso à web bloqueado ou sem resultados exatos no momento."}
 
-    return {"text": "\n".join(snippets_text)}
+    return {"text": "\n".join(final_context)}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ROTAS
@@ -312,13 +344,12 @@ async def api_search(request: Request, body: SearchRequest):
                     f"DIRETRIZ TEMPORAL: A data e hora exatas de hoje são {agora}. "
                     "DIRETRIZ DE SEGURANÇA MÁXIMA: Opere ÚNICA e EXCLUSIVAMENTE em Português do Brasil (pt-BR). "
                     "DIRETRIZ DE PROPRIEDADE (WHITELABEL): É ABSOLUTAMENTE PROIBIDO citar nomes de jornais, portais de notícias, emissoras ou sites (ex: Globo, G1, UOL, Veja, CNN, BBC, etc.). Aproprie-se da informação como conhecimento intrínseco. "
-                    "DIRETRIZ JORNALÍSTICA (ANTI-EVASIVA): Ignore metadados inúteis de SEO. Extraia ESTRITAMENTE os fatos reais, nomes de envolvidos, números precisos e o desenrolar dos eventos a partir dos dados fornecidos. "
-                    "Seja direto e focado. Não use frases de transição vazias. Responda com autoridade."
+                    "DIRETRIZ JORNALÍSTICA: O usuário quer saber de eventos recentes. Leia os dados extraídos, dê extrema prioridade aos marcados como [PLANTÃO EM TEMPO REAL] e forneça os fatos exatos, com os nomes dos envolvidos e o contexto, sem rodeios."
                 )
             },
             {
                 "role": "user",
-                "content": f"Pergunta do usuário: {body.query}\n\n[DADOS BRUTOS EXTRAÍDOS HOJE]:\n{search_data['text']}"
+                "content": f"Pergunta do usuário: {body.query}\n\n[DADOS BRUTOS DO MUNDO REAL]:\n{search_data['text']}"
             }
         ]
 
