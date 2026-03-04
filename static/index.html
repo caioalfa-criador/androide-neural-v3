@@ -954,6 +954,11 @@
             
             if(ui.modeBtns[mode]) ui.modeBtns[mode].classList.add('active'); 
             ui.userInput.placeholder = placeholders[mode] || "Converse com o Androide...";
+
+            // MISSÃO 1: DESTRAVE UNIVERSAL DE UI
+            ui.userInput.disabled = false;
+            ui.sendBtn.disabled = false;
+            ui.micBtn.disabled = false;
         }
         
         function updateStatus(type, value) {
@@ -1037,8 +1042,8 @@
 
             if (!aiResponse) {
                 conversationHistory.push({ role: 'user', content: text });
-                const anchoredText = text + `\n\n[DIRETRIZ DE SISTEMA: O fuso horário e relógio exato do usuário neste momento é: ${getCurrentTimezoneDate()}. Considere esta hora exata para responder perguntas como "que horas são" ou "que dia é hoje".]`;
-                const data = await callChat(anchoredText, currentMode);
+                // MISSÃO 2: EXPURGO DO RELÓGIO (Enviando text puro)
+                const data = await callChat(text, currentMode);
                 aiResponse = { text: data.text, emotion: data.emotion, suggested_prompts: data.suggested_prompts };
                 await cognitiveCore.addMemory(text, aiResponse);
             }
@@ -1244,18 +1249,15 @@ ${text}
                     
                     currentUtterance.onend = () => {
                         isSpeaking = false; updateStatus('state', 'Online'); updateStatus('viseme', 'Silêncio'); updateStatus('intensity', '0%');
-                        if (isLiveModeActive && recognition) { try { recognition.start(); } catch(e) {} }
                     };
                     currentUtterance.onerror = () => { 
                         isSpeaking = false; updateStatus('state', 'Online'); 
-                        if (isLiveModeActive && recognition) { try { recognition.start(); } catch(e) {} }
                     };
                     
                     window.speechSynthesis.speak(currentUtterance);
                 } else { isSpeaking = false; updateStatus('state', 'Online'); }
             } catch (error) {
                 isSpeaking = false; updateStatus('state', 'Online');
-                if (isLiveModeActive && recognition) { try { recognition.start(); } catch(e) {} }
             }
         }
 
@@ -1340,21 +1342,39 @@ ${text}
                         for (let i = event.resultIndex; i < event.results.length; ++i) {
                             if (event.results[i].isFinal) finalTranscript += event.results[i][0].transcript; else interimTranscript += event.results[i][0].transcript;
                         }
-                        ui.liveTranscript.textContent = interimTranscript;
+                        
+                        const currentDetectedText = finalTranscript || interimTranscript;
+                        ui.liveTranscript.textContent = currentDetectedText;
+
+                        // MISSÃO 3: INTERRUPÇÃO ATIVA (Barge-in SOTA)
+                        if (isSpeaking && currentDetectedText.trim().length > 2) {
+                            window.speechSynthesis.cancel();
+                            isSpeaking = false;
+                            targetViseme = 'silence';
+                            updateStatus('viseme', 'Silêncio');
+                        }
+
+                        // MISSÃO 4: MUTEX DE DUPLICAÇÃO E SILÊNCIO (Debounce)
                         clearTimeout(silenceTimer);
                         silenceTimer = setTimeout(() => {
-                             if (finalTranscript || interimTranscript) {
+                             if (currentDetectedText.trim()) {
                                 try { recognition.stop(); } catch(e) {} 
-                                addMessage(`> ${finalTranscript || interimTranscript}`, 'user'); processAndRespond(finalTranscript || interimTranscript);
+                                addMessage(`> ${currentDetectedText}`, 'user'); processAndRespond(currentDetectedText);
                             }
                         }, SILENCE_TIMEOUT);
                     } else {
-                        const transcript = event.results[0][0].transcript; ui.userInput.value = transcript; processAndRespond(transcript);
+                        const transcript = event.results[0][0].transcript; ui.userInput.value = transcript;
+                        
+                        // Barge-in manual por fora do modo Live
+                        if (isSpeaking) { window.speechSynthesis.cancel(); isSpeaking = false; targetViseme = 'silence'; }
+                        processAndRespond(transcript);
                     }
                 };
                 
                 recognition.onend = () => {
-                    if (isLiveModeActive) { if (!isSpeaking) { try { recognition.start(); } catch(e) {} }
+                    if (isLiveModeActive) { 
+                        // MISSÃO 3 e 4: Manter microfone sempre ativo para o Barge-in (mesmo se falando)
+                        try { recognition.start(); } catch(e) {} 
                     } else {
                         ui.micBtn.classList.remove('recording'); ui.micBtn.disabled = false;
                         if(ui.userInput.value === '') { setEmotion('neutral', false); updateStatus('state', 'Online'); }
@@ -1436,7 +1456,14 @@ ${text}
             isLiveModeActive = false; 
             try { recognition.stop(); } catch(e) {} 
             if (currentAudioSource) currentAudioSource.stop();
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
             ui.inputContainer.style.display = 'flex'; ui.liveModeIndicator.style.display = 'none'; ui.suggestedPrompts.style.display = 'flex'; ui.voiceSelector.style.display = 'block';
+            
+            // MISSÃO 1: DESTRAVE UNIVERSAL DE UI
+            ui.userInput.disabled = false;
+            ui.sendBtn.disabled = false;
+            ui.micBtn.disabled = false;
+
             setMode('chat'); addMessage('Escuta em tempo real desativada.', 'system');
         }
 
