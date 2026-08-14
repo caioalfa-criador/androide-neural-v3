@@ -1,0 +1,51 @@
+name: Sync Hugging Face V4
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/sync-huggingface.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-androide-neural-hf
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout GitHub repository
+        uses: actions/checkout@v4
+
+      - name: Clone maintained Hugging Face Space
+        env:
+          GIT_LFS_SKIP_SMUDGE: "1"
+        run: |
+          rm -rf /tmp/androide-neural-v4
+          git clone --depth=1 https://huggingface.co/spaces/DOM-CREATOR/androide-neural-v4 /tmp/androide-neural-v4
+
+      - name: Mirror V4 source into live-v4
+        run: |
+          rm -rf live-v4
+          mkdir -p live-v4
+          rsync -a --delete --exclude='.git' /tmp/androide-neural-v4/ live-v4/
+
+      - name: Commit only when V4 changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add live-v4
+          if git diff --cached --quiet; then
+            echo "No Hugging Face changes to sync."
+            exit 0
+          fi
+          git commit -m "chore: sync live Androide Neural V4 from Hugging Face"
+          git push
