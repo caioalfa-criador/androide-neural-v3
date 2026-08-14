@@ -9,6 +9,8 @@
 ![Docker](https://img.shields.io/badge/Docker-Space-2496ED?logo=docker&logoColor=white)
 
 > **Live portfolio version:** [DOM-CREATOR/androide-neural-v4](https://huggingface.co/spaces/DOM-CREATOR/androide-neural-v4)
+>
+> **Current V4 source mirror:** [`live-v4/`](./live-v4/)
 
 ## Overview
 
@@ -27,6 +29,7 @@ The project began as an engineering experiment and evolved into a portfolio appl
 - Responsive desktop/mobile interface.
 - Backend/API separation from the visual layer.
 - Containerized deployment on Hugging Face Spaces.
+- Automated GitHub ↔ Hugging Face source synchronization.
 
 ## Architecture
 
@@ -49,18 +52,26 @@ FastAPI / Python
   └── Runtime state
 ```
 
-The repository contains the earlier V3 engineering baseline. The **current maintained public demo is V4 on Hugging Face**, linked above. The V3 history is intentionally preserved instead of being deleted so the evolution of the project remains visible.
-
-## Repository structure
+## Repository layout
 
 ```text
 .
-├── app.py              # application backend
-├── static/             # browser UI and 3D frontend
-├── requirements.txt    # Python dependencies
-├── Dockerfile          # container definition
+├── live-v4/            # automatically synchronized current Hugging Face V4 source
+├── app.py              # preserved V3 backend baseline
+├── static/             # preserved V3 browser UI
+├── docs/               # architecture documentation
+├── .github/workflows/  # CI + Hugging Face synchronization
+├── requirements.txt
+├── Dockerfile
 └── README.md
 ```
+
+The repository deliberately keeps both generations:
+
+- **root V3 source** preserves the earlier engineering baseline and history;
+- **`live-v4/`** mirrors the maintained Hugging Face Space automatically.
+
+That makes the evolution inspectable without rewriting history.
 
 ## Engineering focus
 
@@ -80,13 +91,14 @@ The project combines conventional chat UX with voice and camera-driven interacti
 
 The application is containerized and deployed as a Hugging Face Docker Space.
 
-## Current development direction
+### Repository automation
 
-The current V4 expands the original V3 concept with a richer multilingual interface, neural voice options, translation workflow, improved mobile behavior and additional interaction modes.
+A GitHub Actions workflow mirrors the maintained Hugging Face V4 source into `live-v4/`. It commits only when the deployed source actually changes, so reviewers can inspect the current code directly from GitHub.
 
-## Why this repository exists
+## Documentation
 
-For a portfolio project, the running demo is only half of the story. This repository preserves the code and architectural evolution behind the interface so reviewers can inspect the engineering decisions rather than seeing only a hosted application.
+- [Architecture notes](./docs/ARCHITECTURE.md)
+- [Current V4 source](./live-v4/)
 
 ## Author
 
